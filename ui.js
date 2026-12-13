@@ -1,5 +1,7 @@
 'use strict';
 const glyphs={
+ wallet:'<path d="M20 7V5a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V6"/><path d="M21 13h-5a1.5 1.5 0 0 0 0 3h5"/>',
+ minus:'<path d="M5 12h14"/>',
  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M7.5 3v4M16.5 3v4M8 14h.15M12 14h.15M16 14h.15M8 17.5h.15M12 17.5h.15"/>',
  book:'<path d="M5 18V5a2 2 0 012-2h12.5v18H7a2 2 0 110-4h12M5 18v1M9 7h6M9 10.5h4"/>',
@@ -61,7 +63,7 @@ function coin(t){
 }
 function row(t,showDate=true){
   const is=t.type==='trade', v=is?Model.net(t):0;
-  return `<button class="entry" data-go="item:${t.id}">${coin(t)}<span class="entrycopy"><strong>${esc(is?t.symbol:t.title)}</strong><small>${is?direction(t):t.important?'Важное событие':'Событие'}<i>·</i>${showDate?dateText(t.date)+', ':''}${t.time}</small></span>
+  return `<button class="entry" data-go="item:${t.id}">${coin(t)}<span class="entrycopy"><strong>${esc(is?t.symbol:t.title)}</strong><small>${is?direction(t):t.important?'Важное событие':'Событие'}<i>·</i>${showDate?dateText(t.date)+', ':''}${t.time}${is&&t.strategy&&!showDate?'<i>·</i>'+esc(t.strategy):''}</small></span>
     ${is?`<b class="${cls(v)}">${cash(v)}</b>`:icon('next',18)}</button>`;
 }
 function chart(trades,st,large=false){

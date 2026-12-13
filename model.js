@@ -81,6 +81,14 @@ const Model = (() => {
       const {type,id,date,time,note,title,important,symbol,side,gross,fee}=t;
       if(type==='trade' && typeof symbol==='string'&&symbol.trim()&&symbol.length<=24&&['long','short'].includes(side)&&validAmount(gross)&&validAmount(fee)&&fee>=0){
         const row={id,type,date,time,note,symbol,side,gross,fee};
+        if(t.strategy!==undefined){
+          if(typeof t.strategy!=='string'||t.strategy.length>40)fail();
+          if(t.strategy.trim())row.strategy=t.strategy.trim();
+        }
+        if(t.opened!==undefined){
+          if(typeof t.opened!=='string'||!validDate(t.opened.slice(0,10))||!/^.{10}T([01]\d|2[0-3]):[0-5]\d$/.test(t.opened)||t.opened>date+'T'+time)fail();
+          row.opened=t.opened;
+        }
         if(t.prices!==undefined){
           if(!t.prices||typeof t.prices!=='object')fail();
           const {entry,exit,quantity}=t.prices;
@@ -125,8 +133,8 @@ const Model = (() => {
     const value=v=>(v/100).toFixed(2).replace('.',',');
     const quote=v=>'"'+String(v).replace(/"/g,'""')+'"';
     const str=v=>quote(/^[\s\u0000-\u001f]*[=+@\-]/.test(v)?"'"+v:v);
-    const rows=db.entries.filter(e=>e.type==='trade').sort(sort).map(t=>[t.date,t.time,str(t.symbol),t.side==='long'?'Лонг':'Шорт',value(t.gross),value(t.fee),value(net(t)),db.currency,str(t.note),...[t.prices?.entry,t.prices?.exit,t.prices?.quantity].map(v=>v?str(v.replace(/\s/g,'').replace('.',',')):'')].join(';'));
-    return '\ufeffДата;Время;Инструмент;Направление;Результат до комиссии;Комиссия;Итог;Валюта;Заметка;Цена входа;Цена выхода;Количество\r\n'+rows.join('\r\n');
+    const rows=db.entries.filter(e=>e.type==='trade').sort(sort).map(t=>[t.date,t.time,str(t.symbol),t.side==='long'?'Лонг':'Шорт',value(t.gross),value(t.fee),value(net(t)),db.currency,str(t.note),...[t.prices?.entry,t.prices?.exit,t.prices?.quantity].map(v=>v?str(v.replace(/\s/g,'').replace('.',',')):''),str(t.strategy||''),str(t.opened||'')].join(';'));
+    return '\ufeffДата;Время;Инструмент;Направление;Результат до комиссии;Комиссия;Итог;Валюта;Заметка;Цена входа;Цена выхода;Количество;Стратегия;Открытие\r\n'+rows.join('\r\n');
   }
   function ics(event){
     const clean=v=>v.replace(/\\/g,'\\\\').replace(/\r?\n|\r/g,'\\n').replace(/[;,]/g,'\\$&');
