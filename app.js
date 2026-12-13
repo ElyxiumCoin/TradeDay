@@ -1,0 +1,417 @@
+'use strict';
+const $=s=>document.querySelector(s);
+const {pad,today,monthOf,local,shift,grid,cents,net,sort,stats,validDate}=Model;
+const client=connectTradeDay(window);
+const prefs=client.prefs();
+let own=Model.fresh(),demo=Model.sample(),blocked=false,raw='';
+let example=false,hidden=!!prefs.hide,loaded=false,busy=false,dirty=false,
+    page='calendar',month=monthOf(today()),selected='',query='',filter='all',toastTimer,chosenYear,draft,imported;
+let currentMonth=monthOf(today());
+const sheet=$('#sheet'), db=()=>example?demo.db:own;
+const views=[['calendar','Календарь'],['book','Журнал'],['chart','Аналитика']];
+const entries=()=>db().entries.filter(t=>monthOf(t.date)===month).sort(sort);
+const item=id=>db().entries.find(t=>t.id===id);
+function toast(message){
+  clearTimeout(toastTimer);const el=$('#toast');el.textContent=message;el.classList.add('visible');
+  toastTimer=setTimeout(()=>el.classList.remove('visible'),3500);
+}
+function saveView(){
+  client.savePrefs({demo:example,hide:hidden});
+}
+function syncControls(){
+  client.sync(sheet.open || page!=='calendar',dirty||busy);
+}
+function requestClose(){
+  if(busy)return;
+  if(!dirty)return closeSheet();
+  if($('#discard')){ $('#discard').remove();return; }
+  $('.sheetbody').insertAdjacentHTML('afterbegin',
+    '<div id="discard" role="alert">Закрыть без сохранения?<div class="buttons"><button type="button" class="light" data-go="stay">Продолжить</button><button type="button" class="light danger" data-go="discard">Закрыть</button></div></div>');
+  sheet.scrollTop=0;$('#discard button').focus({preventScroll:true});
+}
+function onBack(){
+  if(!loaded||busy)return;
+  if(sheet.open)return requestClose();
+  if(page!=='calendar'){page='calendar';filter='all';query='';render(true)}
+}
+function markEdited(){dirty=true;$('#discard')?.remove();syncControls()}
+sheet.addEventListener('input',e=>{
+  if(e.target.closest('#entryform,#prefs,#pasteText'))markEdited();
+});
+async function persist(record){
+  if(busy||!loaded)throw Error('Дождитесь завершения операции.');
+  if(blocked)throw Error('Ошибка чтения журнала. Сначала сохраните копию в настройках.');
+  const checked=Model.validate(record),json=JSON.stringify(checked);
+  busy=true;sheet.setAttribute('aria-busy','true');sheet.inert=true;syncControls();
+  try{
+    await client.write(json,raw);
+    own=checked;raw=json;dirty=false;client.haptic('success');
+  }finally{
+    busy=false;sheet.inert=false;sheet.removeAttribute('aria-busy');syncControls();
+  }
+}
+function setMode(d){
+  example=d;saveView();month=example?demo.month:monthOf(today());selected='';filter='all';query='';page='calendar';closeSheet();render(true);
+}
+function header(){
+  const links=views.map(([id,label])=>`<button data-go="${id}" class="${page===id?'active':''}" ${page===id?'aria-current="page"':''}>${icon(id)}${label}</button>`).join('');
+  $('#mainnav').innerHTML=links;
+  $('#mobile').innerHTML=links+`<button class="quickadd" data-go="add" aria-label="Добавить сделку или событие">${icon('plus',26)}</button>`;
+  $('#toptools').innerHTML=`<button class="mode" data-go="mode">${icon(example?'demo':'person',17)}${example?'Демо':client.label?'<span class="username">'+esc(client.label)+'</span>':'Мой журнал'}${icon('down',15)}</button>${action('settings','gear','Настройки','iconbtn settings',21)}`;
+}
+function monthBar(){
+  return `<div class="monthbar"><button data-go="months" class="monthname">${monthText(month)}${icon('down',18)}</button>
+  <div class="pager"><button data-go="today" class="today">Сегодня</button>${action('prev','prev','Предыдущий месяц','iconbtn',19)}${action('next','next','Следующий месяц','iconbtn',19)}</div></div>`;
+}
+function calendar(list,st){
+  const {dates}=grid(month);
+  const map=new Map();
+  for(const t of list){
+    if(!map.has(t.date))map.set(t.date,{count:0,event:false});
+    const info=map.get(t.date);
+    if(t.type==='event')info.event=true;else info.count++;
+  }
+  const cells=dates.map(day=>{
+    const {count,event}=map.get(day)||{};
+    const v=st.days.get(day)||0,other=monthOf(day)!==month,
+      active=selected?selected===day:day===(example?demo.month+'-'+pad(grid(demo.month).len):today());
+    const label=dateText(day,{day:'numeric',month:'long',year:'numeric'})+(count?', '+tradeCount(count)+', '+cash(v):'')+(event?', есть событие':'');
+    return `<button class="day ${other?'outside':count?cls(v):''} ${active?'selected':''}" data-go="day:${day}" aria-label="${label}" ${day===today()?'aria-current="date"':''}>
+      <span class="number">${+day.slice(-2)}</span>${event?'<i class="eventdot"></i>':''}
+      ${count?`<span class="dval"><span>${cash(v,'cell')}</span><span>${cash(v,'tiny')}</span></span><span class="count">${tradeCount(count)}</span>`:''}</button>`;
+  }).join('');
+  return `<section class="panel calendar">${monthBar()}
+    <div class="week">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>'<span>'+d+'</span>').join('')}</div>
+    <div class="grid" style="--rows:${dates.length/7}">${cells}</div>
+    <div class="legend"><span><i></i>Прибыль</span><span><i></i>Убыток</span><span><i class="eventdot"></i>Событие</span></div></section>`;
+}
+function summary(trades,st){
+  const base=db().capital+db().entries.reduce((a,t)=>a+(t.type==='trade'&&monthOf(t.date)<month?net(t):0),0);
+  const percent=db().capital&&base>0&&st.n&&!hidden?`<span class="badge ${cls(st.pnl)}" title="Результат относительно баланса на начало месяца">${st.pnl?icon(st.pnl>0?'up':'loss',15):''}${ru(100*st.pnl/base,2)}%</span>`:'';
+  return `<section class="panel summary">
+    <div class="sumtop"><div class="kicker">Результат за месяц ${action('hide',hidden?'off':'eye',hidden?'Показать суммы':'Скрыть суммы','peek',17)}</div>
+    <div class="value ${Math.abs(st.pnl)>9999999?'longval':''}">${cash(st.pnl,'full')}${percent}</div></div>
+    ${chart(trades,st)}
+    <div class="metrics"><div><small>Сделки</small><b>${st.n}</b></div><div><small>Винрейт</small><b>${st.n?ru(st.rate,1)+'%':'—'}</b></div>
+    <div><small>В плюсе / минусе</small><b><span class="gain">${st.won}</span><em>/</em><span class="loss">${st.lost}</span></b></div></div>
+    </section>`;
+}
+function empty(title,descr,button='Добавить сделку',go='add'){
+  return `<div class="empty">${icon('book',31)}<strong>${title}</strong><p>${descr}</p><button class="light" data-go="${go}">${button}</button></div>`;
+}
+function latest(trades,list){
+  const events=list.filter(e=>e.type==='event');
+  return `<section class="panel latest"><div class="sectionhead"><h2>${!trades.length&&events.length?'События месяца':'Последние сделки'}</h2><button class="link" data-go="book">Все ${icon('next',16)}</button></div>
+    <div class="items">${trades.length?trades.slice(-4).reverse().map(e=>row(e)).join(''):events.length?events.slice(0,3).map(e=>row(e)).join(''):empty('Сделок пока нет','Выберите дату в календаре или добавьте первую сделку.')}</div></section>`;
+}
+function journal(list){
+  const filters=[['all','Все'],['trade','Сделки'],['event','События'],['win','Прибыль'],['loss','Убыток']];
+  return `<section class="panel journal">${monthBar()}<div class="filters"><label class="search">${icon('search',18)}<input id="search" autocomplete="off" placeholder="Поиск по записям" type="search" aria-label="Поиск по записям" value="${esc(query)}"></label>
+  <div class="chips">${filters.map(([k,l])=>`<button data-go="filter:${k}" class="${filter===k?'on':''}">${l}</button>`).join('')}</div></div>
+  <div id="records">${records(list)}</div></section>`;
+}
+function records(list){
+  const groups=new Map(),q=query.trim().toLowerCase();
+  const filtered=list.filter(t=>(filter==='all'||filter===t.type||t.type==='trade'&&(filter==='win'?net(t)>0:filter==='loss'&&net(t)<0))
+     &&[t.title,t.symbol,t.note,t.type==='trade'?direction(t):'Событие',t.date].join(' ').toLowerCase().includes(q));
+  if(!filtered.length)return list.length?empty('Записей не найдено','Попробуйте изменить запрос или фильтр.','Сбросить фильтры','reset'):empty('За этот месяц записей нет','Добавьте сделку или запланируйте событие.','Добавить запись');
+  for(const t of filtered.reverse()){
+    if(!groups.has(t.date))groups.set(t.date,[]);
+    groups.get(t.date).push(t);
+  }
+  return [...groups].map(([day,items])=>{
+    const trades=items.filter(t=>t.type==='trade'),total=stats(trades).pnl;
+    return `<section><div class="grouphead"><b>${cap(dateText(day,{weekday:'short',day:'numeric',month:'long'}))}</b><b class="${cls(total)}">${trades.length?cash(total):''}</b></div>${items.map(e=>row(e,false)).join('')}</section>`;
+  }).join('');
+}
+function analysis(trades,st){
+  const groups=new Map();
+  for(const t of trades){
+    if(!groups.has(t.symbol))groups.set(t.symbol,[]);
+    groups.get(t.symbol).push(t);
+  }
+  const instruments=[...groups].map(([key,items])=>[key,stats(items)]).sort((a,b)=>b[1].pnl-a[1].pnl);
+  const best=[...st.days].sort((a,b)=>b[1]-a[1])[0];
+  const pairs=[['Сделки',st.n],['Винрейт',st.n?ru(st.rate,1)+'%':'—'],['Прибыльные дни',[...st.days.values()].filter(x=>x>0).length+' / '+st.days.size],['Комиссии',cash(st.fees,'plain')],['Средняя сделка',st.n?cash(Math.round(st.pnl/st.n)):'—'],['Макс. просадка',cash(st.drawdown,'plain')]];
+  return `<section class="panel analytics">${monthBar()}<div class="analysisBody">
+    <div><div class="kicker">Накопленный результат ${action('hide',hidden?'off':'eye','Скрыть или показать суммы','peek',17)}</div><div class="value">${cash(st.pnl,'full')}</div>
+    ${chart(trades,st,true)}<small>По порядку закрытия сделок, после комиссий</small></div>
+    <div class="stats">${pairs.map(([label,val])=>`<div><small>${label}</small><strong>${val}</strong></div>`).join('')}</div></div></section>
+    <div class="insights"><section class="panel"><h2>По инструментам</h2>${instruments.map(([symbol,s])=>`<button class="entry" data-go="find:${esc(encodeURIComponent(symbol))}">${coin({symbol})}<span class="entrycopy"><strong>${esc(symbol)}</strong><small>${tradeCount(s.n)} · Винрейт ${ru(s.rate,1)}%</small></span><b class="${cls(s.pnl)}">${cash(s.pnl)}</b></button>`).join('')||empty('Нет сделок','Статистика появится после первой записи.')}</section>
+    <section class="panel"><h2>Итоги месяца</h2>${[['Прибыльные сделки',st.gains],['Убыточные сделки',-st.losses],['Чистый результат',st.pnl]].map(([l,v])=>`<div class="pair"><span>${l}</span><b class="${cls(v)}">${cash(v)}</b></div>`).join('')}
+    ${best?`<button class="pair" data-go="day:${best[0]}"><span>Лучший день · ${dateText(best[0])}</span><b class="${cls(best[1])}">${cash(best[1])}</b></button>`:''}<p class="hint">Винрейт — доля прибыльных сделок среди всех закрытых. Просадка считается от предыдущего максимума внутри месяца.</p></section></div>`;
+}
+function render(top=false){
+  if(!loaded)return;
+  header();syncControls();
+  const list=entries(),trades=list.filter(t=>t.type==='trade'),st=stats(trades);
+  const title={calendar:'Календарь трейдера',book:'Журнал',chart:'Аналитика'}[page];
+  $('#app').innerHTML=`<div class="heading ${page}"><h1>${title}</h1><button class="primary add" data-go="add">${icon('plus',21)}Добавить сделку</button></div>
+    ${blocked?'<p class="error">Не удалось прочитать журнал. Откройте настройки, чтобы сохранить исходный файл.</p>':''}
+    ${page==='calendar'?`<div class="overview">${calendar(list,st)}${summary(trades,st)}${latest(trades,list)}</div>`:page==='book'?journal(list):analysis(trades,st)}`;
+  connectChart(trades,st);
+  if($('#search'))$('#search').oninput=e=>{query=e.target.value;$('#records').innerHTML=records(entries())};
+  if(top)window.scrollTo(0,0);
+}
+function modal(title,body,back='close'){
+  sheet.innerHTML=`<div class="sheethead"><h2 id="dlgtitle">${esc(title)}</h2>${action(back,'close','Закрыть')}</div><div class="sheetbody">${body}<div id="error" role="alert"></div></div>`;
+  if(!sheet.open){sheet.showModal();document.body.classList.add('modal')}
+  dirty=false;syncControls();sheet.scrollTop=0;
+  sheet.querySelector('button')?.focus({preventScroll:true});
+}
+function closeSheet(){
+  if(busy)return;
+  if(sheet.open){sheet.close();client.keyboard()}
+  sheet.innerHTML='';document.body.classList.remove('modal');draft=null;dirty=false;syncControls();
+}
+sheet.oncancel=e=>{e.preventDefault();requestClose()};
+sheet.addEventListener('click',e=>{
+  if(e.target!==sheet)return;
+  const r=sheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)requestClose();
+});
+function showError(message){
+  client.haptic('error');
+  if(!sheet.open)return toast(message);
+  $('#error').textContent=message;$('#error').scrollIntoView({block:'nearest'});
+}
+function pickMonth(year=+month.slice(0,4)){
+  chosenYear=year;
+  const months=Array.from({length:12},(_,i)=>year+'-'+pad(i+1));
+  const marked=new Set(db().entries.map(t=>monthOf(t.date)));
+  modal('Перейти к месяцу',`<div class="yearbar">${action('yearprev','prev','Предыдущий год')}<strong>${year}</strong>${action('yearnext','next','Следующий год')}</div>
+    <div class="monthgrid">${months.map(m=>`<button data-go="pick:${m}" class="${month===m?'on':''}">${monthText(m).split(' ')[0]}${marked.has(m)?'<i></i>':''}</button>`).join('')}</div>`);
+}
+function daySheet(day){
+  if(!validDate(day))return;
+  month=monthOf(day);selected=day;render();
+  const list=entries().filter(t=>t.date===day),trades=list.filter(t=>t.type==='trade'),events=list.filter(t=>t.type==='event'),st=stats(trades);
+  modal(cap(dateText(day,{weekday:'short',day:'numeric',month:'long'})),`
+    ${trades.length?`<div class="daily"><span>${tradeCount(st.n)}</span><b class="${cls(st.pnl)}">${cash(st.pnl,'full')}</b></div>`:''}
+    ${events.length?`<h3>События</h3>${events.map(t=>row(t,false)).join('')}`:''}
+    ${trades.length?`<h3>Сделки</h3>${trades.map(t=>row(t,false)).join('')}`:''}
+    ${list.length?'':'<p class="hint">На этот день пока нет записей.</p>'}
+    <div class="buttons"><button class="light" data-go="event:${day}">${icon('calendar',18)}Событие</button><button class="primary" data-go="add:${day}">${icon('plus',19)}Сделка</button></div>`);
+}
+function detail(id){
+  const t=item(id);if(!t)return;
+  const is=t.type==='trade';
+  modal(is?'Сделка':'Событие',`<div class="detail">${coin(t)}<h2>${esc(is?t.symbol:t.title)}</h2></div>
+  <div class="pair"><span>Дата и время</span><b>${t.date.split('-').reverse().join('.')} · ${t.time}</b></div>
+  ${is?`<div class="pair"><span>Направление</span><b>${direction(t)}</b></div>
+  <div class="pair"><span>До комиссии</span><b>${cash(t.gross,'full')}</b></div>
+  <div class="pair"><span>Комиссия</span><b>${cash(t.fee,'plain')}</b></div>
+  <div class="pair"><span>Чистый результат</span><b class="${cls(net(t))}">${cash(net(t),'full')}</b></div>`:
+  `<div class="pair"><span>Важность</span><b>${t.important?'Высокая':'Обычная'}</b></div>`}
+  ${t.note?`<p class="note">${esc(t.note)}</p>`:''}
+  ${example?'<p class="hint">Пример записи. В личном журнале можно редактировать и удалять записи.</p><button class="primary full" data-go="mine">Открыть мой журнал</button>':
+  `${!is?`<button class="light full" data-go="ics:${id}">${icon('calendar')}Сохранить в календарь (.ics)</button>`:''}
+  <div class="buttons">${action('delete:'+id,'trash','Удалить запись','light danger')}<button class="primary" data-go="edit:${id}">${icon('edit',18)}Изменить</button></div>`}`);
+}
+const input=(label,name,value='',attrs='')=>`<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
+function segment(name,items,value){
+  return `<div class="segment">${items.map(([id,label])=>`<label class="opt-${id}"><input type="radio" name="${name}" value="${id}" ${id===value?'checked':''}><span>${label}</span></label>`).join('')}</div>`;
+}
+function form(type,day,id){
+  const now=new Date(),t=id?item(id):null;
+  if(id&&(example||!t))return;
+  const defDate=day||(example||month===monthOf(today())?today():selected||month+'-01');
+  draft={id,type};
+  const is=type==='trade',c=Model.currencies[own.currency];
+  modal(t?'Изменить запись':'Новая запись',`<form id="entryform" autocomplete="off">
+    ${t?'':segment('type',[['trade','Сделка'],['event','Событие']],type)}
+    ${example?'<p class="notice">Запись попадёт в ваш журнал. Демо-сделки останутся отдельно.</p>':''}
+    <div class="two">${input('Дата','date',t?.date||defDate,'type="date" min="1900-01-01" max="2199-12-31" required')}${input('Время','time',t?.time||pad(now.getHours())+':'+pad(now.getMinutes()),'type="time" required')}</div>
+    <fieldset id="tradefields" ${!is?'hidden disabled':''}>
+      ${input('Инструмент','symbol',t?.symbol,'maxlength="24" placeholder="BTC/USDT, AAPL, EUR/USD…" autocapitalize="characters" required')}
+      <div class="chips presets">${['BTC/USDT','ETH/USDT','SOL/USDT'].map(v=>`<button data-go="preset:${v}" type="button">${v}</button>`).join('')}</div>
+      <div class="field">Направление${segment('side',[['long','Лонг'],['short','Шорт']],t?.side||'long')}</div>
+      <div class="field">Результат до комиссии${segment('outcome',[['win','Прибыль'],['loss','Убыток']],t?.gross<0?'loss':'win')}</div>
+      <div class="two">${input('Сумма, '+c,'gross',t?.gross!=null?Math.abs(t.gross)/100:'','inputmode="decimal" required maxlength="14" placeholder="0,00"')}${input('Комиссия, '+c,'fee',t?.fee?t.fee/100:'','inputmode="decimal" maxlength="14" placeholder="0,00"')}</div>
+      <div class="total"><span>Чистый результат</span><b id="preview"></b></div>
+    </fieldset>
+    <fieldset id="eventfields" ${is?'hidden disabled':''}>
+      ${input('Название события','title',t?.title,'required maxlength="100" placeholder="Например, отчёт компании"')}
+      <label class="checkbox"><input type="checkbox" name="important" ${t?.important?'checked':''}>Важное событие</label>
+      <p class="hint">Время указывается по местному времени. После сохранения событие можно выгрузить в формате .ics.</p>
+    </fieldset>
+    <label>Заметка<textarea name="note" rows="2" maxlength="2000" placeholder="Необязательно">${esc(t?.note)}</textarea></label>
+    <button type="submit" class="primary full" id="save"></button>
+  </form>`);
+  const f=$('#entryform');
+  function preview(){
+    const fields=f.elements;$('#error').textContent='';
+    draft.type=t?t.type:fields.namedItem('type').value;
+    const trade=draft.type==='trade';
+    $('#tradefields').hidden=$('#tradefields').disabled=!trade;
+    $('#eventfields').hidden=$('#eventfields').disabled=trade;
+    $('#save').textContent=t?'Сохранить изменения':trade?'Сохранить сделку':'Сохранить событие';
+    const gross=cents(fields.gross.value||'0')*(fields.outcome.value==='loss'?-1:1),v=gross-cents(fields.fee.value||'0');
+    $('#preview').className=cls(v);
+    $('#preview').textContent=Number.isFinite(v)?sign(v)+c+ru(v/100,2):'—';
+  }
+  f.oninput=preview;preview();
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    const data=Object.fromEntries(new FormData(f));
+    if(!validDate(data.date))return showError('Проверьте дату.');
+    const record={id:id||globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2),type:draft.type,date:data.date,time:data.time,note:data.note.trim()};
+    if(draft.type==='trade'){
+      const gross=cents(data.gross),fee=cents(data.fee||'0');
+      if(!data.symbol.trim())return showError('Введите инструмент.');
+      if(!Number.isFinite(gross+fee))return showError('Введите сумму и комиссию без знака, до 9 цифр и двух знаков после запятой.');
+      Object.assign(record,{symbol:data.symbol.trim().toUpperCase().slice(0,24),side:data.side,gross:data.outcome==='loss'?-gross:gross,fee});
+    }else{
+      if(!data.title.trim())return showError('Введите название события.');
+      Object.assign(record,{title:data.title.trim(),important:!!data.important});
+    }
+    try{
+      await persist({...own,entries:id?own.entries.map(x=>x.id===id?record:x):[...own.entries,record]});
+      example=false;saveView();month=monthOf(record.date);selected=record.date;query='';filter='all';closeSheet();render(true);
+      toast(id?'Изменения сохранены':record.type==='trade'?'Сделка добавлена':'Событие добавлено');
+    }catch(err){showError(err.message)}
+  };
+}
+function mode(){
+  modal('Журнал',`<button class="choice ${!example?'chosen':''}" data-go="mine">${icon('person',24)}<span><strong>Мой журнал</strong><small>Личные записи · ${own.entries.length}</small></span>${!example?icon('check'):''}</button>
+  <button class="choice ${example?'chosen':''}" data-go="demo">${icon('demo',24)}<span><strong>Демо</strong><small>Примеры за ${monthText(demo.month).toLowerCase()}</small></span>${example?icon('check'):''}</button>
+  <p class="hint">Сделки и события в демо вымышлены. Личные записи сохраняются на этом устройстве отдельно.</p>`);
+}
+function settings(){
+  const locked=own.entries.some(t=>t.type==='trade');
+  modal('Настройки',`<form id="prefs">
+    <h3>Мой журнал</h3>
+    <div class="two"><label>Валюта<select name="currency" ${locked?'disabled':''}>${Object.entries(Model.currencies).map(([id,s])=>`<option value="${id}" ${id===own.currency?'selected':''}>${id} (${s})</option>`).join('')}</select></label>
+    ${input('Стартовый капитал','capital',own.capital?own.capital/100:'','inputmode="decimal" placeholder="0,00" maxlength="14"')}</div>
+    <p class="hint">${locked?'Для всех сделок журнала действует одна валюта. ':''}Задайте стартовый капитал, чтобы видеть доходность относительно баланса на начало месяца.</p>
+    <button type="submit" class="primary full">Сохранить настройки</button></form>
+    <h3>Личные данные</h3>
+    <p class="hint">Записи хранятся только ${client.device?'в Telegram на этом устройстве':client.launched?'в локальном хранилище этого клиента Telegram':'в этом браузере или установленном веб-приложении'}. Перед очисткой данных, удалением приложения или сменой устройства сохраните копию. В ней нет демо-записей.</p>
+    <div class="actions"><button data-go="backup">${icon('export')}Сохранить копию (.json)</button>
+    <button data-go="restore">${icon('file')}Загрузить копию</button>
+    ${client.launched?'<button data-go="paste">Восстановить из текста</button>':''}
+    <button data-go="csv">${icon('book')}Выгрузить сделки (.csv)</button></div>
+    ${client.can('8.0')?`<h3>Telegram</h3><div class="actions"><button data-go="fullscreen">${icon('calendar')}${client.fullscreen()?'Выйти из полноэкранного режима':'На весь экран'}</button></div>`:''}
+    ${!client.launched?'<h3>На iPhone</h3><p class="hint">В Safari выберите «Поделиться» → «На экран Домой». Установите приложение перед вводом данных или перенесите их через копию.</p>':''}
+    <small>TradeDay · 2.0${client.launched?' · Telegram':''}</small>`);
+  $('#prefs').onsubmit=async e=>{
+    e.preventDefault();const f=e.target.elements,capital=cents(f.capital.value||'0');
+    if(!Number.isFinite(capital))return showError('Укажите положительную сумму с точностью до сотых или оставьте поле пустым.');
+    try{await persist({...own,capital,currency:locked?own.currency:f.currency.value});setMode(false);toast('Настройки сохранены')}catch(err){showError(err.message)}
+  };
+}
+function downloadLocal(name,blob){
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;sheet.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+async function download(name,text,mime){
+  const blob=new Blob([text],{type:mime});
+  if(navigator.share&&navigator.canShare){
+    try{
+      const file=new File([blob],name,{type:mime});
+      if(navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}
+    }catch(e){if(e.name==='AbortError')return}
+  }
+  if(!client.launched){downloadLocal(name,blob);return}
+  modal('Экспорт данных',`<p>${esc(name)}</p><p class="hint">Если Telegram не сохраняет файл, скопируйте текст и сохраните его на устройстве. В нём могут быть личные данные.</p>
+    <textarea id="exportText" readonly aria-label="Данные для экспорта"></textarea>
+    <div class="buttons"><button class="light" id="copy">Копировать</button><button class="primary" id="download">Скачать</button></div>`);
+  $('#exportText').value=text;
+  $('#download').onclick=()=>downloadLocal(name,blob);
+  $('#copy').onclick=async()=>{
+    const field=$('#exportText');
+    try{await navigator.clipboard.writeText(text);if($('#copy'))$('#copy').textContent='Скопировано'}
+    catch{field.focus();field.select();showError('Выберите «Скопировать» в меню выделенного текста.')}
+  };
+}
+function reviewBackup(text){
+  try{
+    if(!text||text.length>20*1024*1024)throw Error();
+    imported=Model.validate(JSON.parse(text));
+    modal('Восстановить журнал?',`<p>В копии записей — ${imported.entries.length}. Валюта — ${imported.currency}. Текущие данные и настройки личного журнала будут заменены.</p><div class="buttons"><button class="light" data-go="settings">Отмена</button><button class="primary" data-go="apply">Восстановить</button></div>`);
+  }catch{imported=null;showError('Не удалось открыть файл. Выберите копию TradeDay в формате JSON.')}
+}
+$('#restore').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{
+    if(file.size>20*1024*1024)throw Error();
+    reviewBackup(await file.text());
+  }catch{showError('Не удалось прочитать файл резервной копии.')}
+};
+function switchMonth(m){
+  if(!validDate(m+'-01'))return;
+  closeSheet();month=m;selected='';render();
+}
+document.addEventListener('click',async e=>{
+  const btn=e.target.closest('[data-go]');if(!btn)return;
+  const [go,id]=btn.dataset.go.split(':');
+  if(go==='retry'){window.location.reload();return}
+  if(!loaded||busy)return;
+  if(['calendar','chart','book','day','add','event','filter','hide','prev','next'].includes(go))client.haptic('select');
+  if(views.some(v=>v[0]===go)){page=go;query='';filter='all';render(true);return}
+  try{
+    switch(go){
+      case 'prev':case 'next':switchMonth(shift(month,go==='prev'?-1:1));break;
+      case 'today':if(example)setMode(false);switchMonth(monthOf(today()));selected=today();render();break;
+      case 'months':pickMonth();break;
+      case 'pick':switchMonth(id);break;
+      case 'yearprev':case 'yearnext':pickMonth(Math.min(2199,Math.max(1900,chosenYear+(go==='yearprev'?-1:1))));break;
+      case 'mode':mode();break;
+      case 'demo':case 'mine':setMode(go==='demo');break;
+      case 'hide':hidden=!hidden;saveView();render();break;
+      case 'day':daySheet(id);break;
+      case 'item':detail(id);break;
+      case 'close':requestClose();break;
+      case 'discard':closeSheet();break;
+      case 'stay':$('#discard')?.remove();break;
+      case 'fullscreen':if(!dirty)closeSheet();client.toggleFullscreen();break;
+      case 'paste':modal('Загрузить копию','<label>Текст резервной копии JSON<textarea id="pasteText" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label><button class="primary full" data-go="review">Проверить копию</button>');break;
+      case 'review':reviewBackup($('#pasteText').value);break;
+      case 'add':case 'event':form(go==='event'?'event':'trade',id);break;
+      case 'preset':$('#entryform').elements.symbol.value=id;markEdited();break;
+      case 'edit':if(!example)form(item(id).type,null,id);break;
+      case 'delete':if(!example&&item(id))modal('Удалить запись?',`<p>Запись «${esc(item(id).symbol||item(id).title)}» будет удалена из журнала. Отменить действие нельзя.</p><div class="buttons"><button class="light" data-go="item:${id}">Отмена</button><button class="light danger" data-go="confirm:${id}">Удалить</button></div>`);break;
+      case 'confirm':if(!example&&item(id)){await persist({...own,entries:own.entries.filter(t=>t.id!==id)});closeSheet();render();toast('Запись удалена')}break;
+      case 'filter':filter=id;render();break;
+      case 'reset':query='';filter='all';render();break;
+      case 'find':query=decodeURIComponent(id);filter='trade';page='book';render(true);break;
+      case 'settings':settings();break;
+      case 'ics':download('TradeDay-'+item(id).date+'.ics',Model.ics(item(id)),'text/calendar');break;
+      case 'backup':download('TradeDay-'+today()+'.json',blocked?raw:JSON.stringify(own,null,2),'application/json');break;
+      case 'csv':if(!own.entries.some(e=>e.type==='trade'))return showError('В личном журнале пока нет сделок.');download('TradeDay-'+today()+'.csv',Model.csv(own),'text/csv');break;
+      case 'restore':$('#restore').click();break;
+      case 'apply':if(imported){const old=blocked;blocked=false;try{await persist(imported)}catch(error){blocked=old;throw error}imported=null;setMode(false);if(own.entries.length)switchMonth(monthOf([...own.entries].sort(sort).at(-1).date));toast('Журнал восстановлен')}break;
+    }
+  }catch(err){showError(err.message)}
+});
+let swipe;
+document.addEventListener('touchstart',e=>{swipe=e.target.closest('.grid')&&e.touches.length===1?e.touches[0]:null},{passive:true});
+document.addEventListener('touchend',e=>{
+  if(!swipe)return;
+  const dx=e.changedTouches[0].clientX-swipe.clientX,dy=e.changedTouches[0].clientY-swipe.clientY;
+  if(Math.abs(dx)>68&&Math.abs(dx)>2*Math.abs(dy))switchMonth(shift(month,dx<0?1:-1));swipe=null;
+},{passive:true});
+window.addEventListener('storage',e=>{
+  if(!loaded||!client.browserKey||e.key!==client.browserKey||busy||dirty)return;raw=e.newValue||'';
+  try{own=e.newValue?Model.validate(JSON.parse(e.newValue)):Model.fresh();render();toast('Данные обновлены в другой вкладке')}catch{blocked=true;render()}
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||sheet.open)return;
+  if(currentMonth!==monthOf(today())&&month===currentMonth&&!example)month=monthOf(today());
+  currentMonth=monthOf(today());render();
+});
+async function start(){
+  client.mount(onBack,()=>{if(loaded&&!sheet.open)settings()});
+  try{
+    raw=await client.read();
+  }catch(error){
+    $('#app').innerHTML=`<div class="startup" role="alert"><strong>Журнал недоступен</strong><p>${esc(error.message)}</p><button class="primary" data-go="retry">Повторить</button></div>`;
+    return;
+  }
+  if(raw){
+    try{own=Model.validate(JSON.parse(raw))}catch{blocked=true}
+  }
+  example=!raw&&!blocked&&(prefs.demo??!client.launched);
+  if(example)month=demo.month;
+  loaded=true;render();
+}
+start();
+if(!client.launched&&'serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});

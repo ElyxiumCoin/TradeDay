@@ -1,0 +1,21 @@
+const PREFIX='tradeday:'+self.registration.scope+':';
+const KEY=PREFIX+'v2';
+const assets=['./','./index.html','./style.css','./model.js','./telegram.js','./ui.js','./app.js','./app.webmanifest','./icon180.png','./icon192.png','./icon512.png'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+ const cache=await caches.open(KEY);
+ for(const path of assets){
+  const r=await fetch(path,{cache:'reload'});
+  if(!r.ok||r.redirected||(!path.endsWith('.html')&&path!=='./'&&r.headers.get('content-type')?.includes('text/html')))throw Error('Offline asset unavailable');
+  await cache.put(path,r);
+ }
+ await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ for(const k of await caches.keys())if(k.startsWith(PREFIX)&&k!==KEY)await caches.delete(k);
+ return self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+ const req=event.request;
+ if(req.method!=='GET'||!assets.some(path=>new URL(path,self.registration.scope).href===req.url))return;
+ event.respondWith(fetch(req).catch(()=>caches.match(req)));
+});
