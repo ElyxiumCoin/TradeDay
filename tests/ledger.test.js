@@ -16,7 +16,7 @@ test('Перенос журнала 2.0 и 2.1 с событиями, целью
   const {db}=M.sample();
   const old={...db,currency:'UAH'};
   const wallet=roundTrip(old);
-  assert.equal(wallet.schema,3);
+  assert.equal(wallet.schema,4);
   assert.deepEqual(L.current(wallet),{...L.defaultAccount(),...old});
   assert.deepEqual(roundTrip(wallet),wallet);
   delete old.goal;
@@ -103,7 +103,7 @@ test('Ошибочная дата, цена или комиссия не зак�
 
 test('При восстановлении отвергаются повреждённые структуры и совпадающие идентификаторы',()=>{
   const wallet=L.fresh();
-  for(const patch of [{active:'missing'},{accounts:[]},{schema:4},{accounts:[L.defaultAccount(),L.defaultAccount()]},
+  for(const patch of [{active:'missing'},{accounts:[]},{schema:5},{accounts:[L.defaultAccount(),L.defaultAccount()]},
     {accounts:[L.defaultAccount(),L.defaultAccount('second','основной')]}])assert.throws(()=>L.validate({...wallet,...patch}));
   const db=setup();
   for(const patch of [{flows:[{...deposit,id:position.id}]},{flows:[{...deposit,type:'trade'}]},

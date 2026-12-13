@@ -164,29 +164,64 @@ function positionDetail(id){
     <div class="pair"><span>Комиссия за вход</span><b>${cash(p.fee,'plain')}</b></div>
     ${p.strategy?`<div class="pair"><span>Стратегия</span><b>${esc(p.strategy)}</b></div>`:''}
     ${p.note?`<p class="note">${esc(p.note)}</p>`:''}
-    <form data-journal id="exit-form">
+    <form data-journal id="exit-form" autocomplete="off">
+    <div class="size-split">
+      ${input('Закрыть, шт.','quantity',hidden?'':p.quantity,'required inputmode="decimal" maxlength="24" placeholder="Количество"')}
+      <div class="fractions" ${hidden?'hidden':''}>${[25,50,75,100].map(percent=>`<button type="button" data-size="${percent}">${percent}%</button>`).join('')}</div>
+      <small id="remaining"></small>
+    </div>
     <div class="two">${input('Цена выхода, '+curr(),'exit','','required inputmode="decimal" maxlength="24" placeholder="0,00"')}${input('Комиссия, '+curr(),'fee','','inputmode="decimal" maxlength="14" placeholder="0,00"')}</div>
     <div class="total"><span>Результат после комиссий</span><b id="estimate">—</b></div>
     ${example?'<p class="notice">Пример для расчёта. Закрывать можно только свои позиции.</p>':`
       ${dateFields()}
-      <p class="hint">Сохранение закроет запись целиком и добавит сделку в календарь. На бирже ничего не изменится.</p>
+      <p class="hint">Каждый выход создаёт сделку. Комиссия за вход делится пропорционально объёму, остаток позиции сохраняется. На бирже ничего не изменится.</p>
       <button class="primary full">Записать закрытие</button>
       <div class="buttons">${action('removePosition:'+p.id,'trash','Удалить позицию','light danger')}<button type="button" class="light" data-go="editPosition:${p.id}">Изменить вход</button></div>`}
     </form>`);
   const form=$('#exit-form');
-  form.oninput=()=>{
-    const fields=form.elements;
-    const result=Model.priceResult(p.side,p.entry,fields.exit.value,p.quantity)-p.fee-cents(fields.fee.value||'0');
+  const fields=form.elements;
+  const fractions=[...form.querySelectorAll('[data-size]')];
+  const size=Model.decimal(p.quantity);
+  for(const button of fractions){
+    const qty=size*BigInt(button.dataset.size)/100n;
+    button.disabled=!qty||hidden;
+    button.onclick=()=>{
+      fields.quantity.value=Model.decimalText(qty);
+      markEdited();estimate();
+    };
+  }
+  function estimate(){
+    const quantity=fields.quantity.value;
+    const units=Model.decimal(quantity);
+    for(const button of fractions){
+      const target=size*BigInt(button.dataset.size);
+      button.classList.toggle('on',!!units&&units*100n===target);
+    }
+    $('#error').textContent='';
+    const hint=$('#remaining');
+    let result=NaN;
+    try{
+      const split=Ledger.splitExit(p,quantity);
+      hint.textContent='Останется '+(hidden?'••••':split.remaining)+' шт. · Комиссия за вход '+cash(split.entryFee,'plain');
+      const close=Ledger.previewClose(p,{quantity,exit:fields.exit.value,fee:cents(fields.fee.value||'0')});
+      result=net(close);
+    }catch(error){
+      if(!units||units>size)hint.textContent='Укажите объём в пределах остатка.';
+    }
     $('#estimate').className=cls(result);$('#estimate').textContent=Number.isFinite(result)?cash(result,'full'):'—';
-  };
+  }
+  form.oninput=estimate;estimate();
   form.onsubmit=async e=>{
     e.preventDefault();if(example)return;
     const v=Object.fromEntries(new FormData(form));
     if(v.date>today())return showError('Дата закрытия не может быть в будущем.');
     try{
+      const before=own;
       const next=Ledger.closePosition(own,id,{...v,fee:cents(v.fee||'0')});
       await persist(next);closeSheet();month=monthOf(v.date);selected=v.date;page='calendar';render(true);
-      toast('Сделка записана · '+cash(net(next.entries.at(-1)),'full'));
+      const partial=next.positions.some(x=>x.id===id);
+      const row=sessionFor(v.date);
+      toast((partial?'Закрыто частично':'Позиция закрыта')+' · '+cash(net(next.entries.at(-1)),'full')+(row?.reached?' · '+sessionLabel(row):''),before);
     }catch(err){showError(err.message)}
   };
 }
@@ -197,8 +232,9 @@ function askRemoval(id,kind){
 }
 async function removeRecord(id,kind){
   if(example||!own[kind].some(t=>t.id===id))return;
+  const before=own;
   await persist({...own,[kind]:own[kind].filter(t=>t.id!==id)});
-  closeSheet();render();toast('Запись удалена');
+  closeSheet();render();toast('Запись удалена',before);
 }
 
 function yearCalendar(list){

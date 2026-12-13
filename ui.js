@@ -1,5 +1,10 @@
 'use strict';
 const glyphs={
+ tasks:'<rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="4" rx="2" fill="var(--card)"/><path d="m8 13 3 3 5-6"/>',
+ copy:'<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+ moon:'<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>',
+ position:'<path d="M7 2v4m0 11v5M17 2v7m0 9v4"/><rect x="4" y="6" width="6" height="11" rx="1.5"/><rect x="14" y="9" width="6" height="9" rx="1.5"/>',
  wallet:'<path d="M20 7V5a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V6"/><path d="M21 13h-5a1.5 1.5 0 0 0 0 3h5"/>',
  minus:'<path d="M5 12h14"/>',
  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
@@ -77,11 +82,11 @@ function chart(trades,st,large=false){
     const [x,y]=coords[i],[prevX,prevY]=coords[i-1],delta=(x-prevX)*.26;
     d+=` C ${prevX+delta} ${prevY}, ${x-delta} ${y}, ${x} ${y}`;
   }
-  const [endX,endY]=coords.at(-1),c=st.pnl<0?'#ff737d':'#bafb67';
+  const [endX,endY]=coords.at(-1),c=st.pnl<0?(lightTheme?'#c43452':'#ff737d'):(lightTheme?'#19885c':'#bafb67');
   return `<div class="graph ${large?'large':''}" data-chart>
   <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Накопленный результат за период, ${cash(st.pnl)}">
   <defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${c}" stop-opacity=".31"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
-  ${[.12,.5,.88].map(k=>`<path d="M0 ${h*k}h480" stroke="#ffffff1c" stroke-dasharray="4 6"/>`).join('')}
+  ${[.12,.5,.88].map(k=>`<path d="M0 ${h*k}h480" stroke="var(--grid-line,#ffffff1c)" stroke-dasharray="4 6"/>`).join('')}
   <path d="${d} L${endX} ${h} H${p}Z" fill="url(#wash)"/>
   <path d="${d}" stroke="${c}" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
   </svg>

@@ -75,3 +75,15 @@ test('Готовность, возврат, настройки, отклик и 
   assert.equal(keys.filter(k=>k==='hide').length,2);
   assert.equal(client.label,'Анна');
 });
+
+test('Палитра окна Telegram следует выбранной теме на поддерживаемых клиентах',()=>{
+  const {client,log}=fixture();
+  client.mount(()=>{},()=>{},true);
+  client.theme(false);
+  assert.deepEqual(log.filter(([name])=>name==='header'),[['header','#f2f5f8'],['header','#0b0d10']]);
+  assert.deepEqual(log.filter(([name])=>name==='bottom'),[['bottom','#ffffff'],['bottom','#14161a']]);
+  const older=fixture({version:6.1});
+  older.client.theme(true);
+  assert.deepEqual(older.log,[['background','#f2f5f8']]);
+});
+

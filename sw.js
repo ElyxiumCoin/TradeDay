@@ -1,6 +1,6 @@
 const PREFIX='tradeday:'+self.registration.scope+':';
-const KEY=PREFIX+'v3.0.0';
-const assets=['./','./index.html','./style.css?v=3.0.0','./model.js?v=3.0.0','./telegram.js?v=3.0.0','./ui.js?v=3.0.0','./app.js?v=3.0.0','./ledger.js?v=3.0.0','./portfolio.js?v=3.0.0','./portfolio.css?v=3.0.0','./app.webmanifest','./icon180.png','./icon192.png','./icon512.png'];
+const KEY=PREFIX+'v4.0.0';
+const assets=['./','./index.html','./style.css?v=4.0.0','./model.js?v=4.0.0','./telegram.js?v=4.0.0','./ui.js?v=4.0.0','./app.js?v=4.0.0','./ledger.js?v=4.0.0','./portfolio.js?v=4.0.0','./portfolio.css?v=4.0.0','./sessions.js?v=4.0.0','./sessions.css?v=4.0.0','./app.webmanifest','./icon180.png','./icon192.png','./icon512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(KEY);
  for(const path of assets){

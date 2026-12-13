@@ -67,19 +67,23 @@ function connectTradeDay(host, timeoutMs = 5500) {
       catch { throw Error('Не удалось сохранить данные. Проверьте место на устройстве.'); }
     }
   }
-  function mount(onBack, onSettings) {
+  function theme(light){
+    const bg=light?'#f2f5f8':'#0b0d10';
+    if(can('6.1'))safe(()=>tg.setBackgroundColor(bg));
+    if(can('6.9'))safe(()=>tg.setHeaderColor(bg));
+    if(can('7.10'))safe(()=>tg.setBottomBarColor(light?'#ffffff':'#14161a'));
+  }
+  function mount(onBack, onSettings, light=false) {
     if (!tg) return;
     host.document.documentElement.classList.add('telegram');
     if (can('6.1')) {
       safe(() => tg.BackButton.onClick(onBack));
-      safe(() => tg.setBackgroundColor('#0c0e11'));
     }
-    if (can('6.9')) safe(() => tg.setHeaderColor('#0c0e11'));
+    theme(light);
     if (can('7.0')) {
       safe(() => tg.SettingsButton.onClick(onSettings));
       safe(() => tg.SettingsButton.show());
     }
-    if (can('7.10')) safe(() => tg.setBottomBarColor('#14161a'));
     safe(() => tg.expand());
     safe(() => tg.ready());
   }
@@ -98,7 +102,7 @@ function connectTradeDay(host, timeoutMs = 5500) {
       tg.HapticFeedback.selectionChanged() : tg.HapticFeedback.notificationOccurred(kind));
   }
   return {
-    read, write, mount, sync, haptic, label, launched, can,
+    read, write, mount, theme, sync, haptic, label, launched, can,
     browserKey: device ? null : browserKey,
     device: !!device,
     prefs: () => safe(() => JSON.parse(host.localStorage.getItem(prefsKey))) || {},

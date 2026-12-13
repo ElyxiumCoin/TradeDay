@@ -7,13 +7,52 @@ const Ledger = ((M)=>{
   const uniqueId=()=>globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2);
   const invalid=()=>{throw Error('Некорректные данные счёта. Проверьте резервную копию.')};
   const positive=x=>typeof x==='string'&&x.length<=24&&M.priceResult('long',x,x,'1')===0;
-  const defaultAccount=(id='primary',name='Основной')=>({...M.fresh(),id,name,positions:[],flows:[]});
-  const fresh=()=>({schema:3,active:'primary',accounts:[defaultAccount()]});
+  const defaultAccount=(id='primary',name='Основной')=>({...M.fresh(),id,name,positions:[],flows:[],plans:[]});
+  const fresh=()=>({schema:4,active:'primary',accounts:[defaultAccount()]});
   const current=book=>book.accounts.find(a=>a.id===book.active);
+  function checkedPlan(plan){
+    const {date,focus,maxLoss,maxTrades,tasks,review,grade}=plan;
+    if(!M.validDate(date)||typeof focus!=='string'||focus.length>500||!amount(maxLoss)||
+      !Number.isInteger(maxTrades)||maxTrades<0||maxTrades>9999||!Array.isArray(tasks)||tasks.length>8||
+      typeof review!=='string'||review.length>2000||!['','followed','mixed','missed'].includes(grade))invalid();
+    const clean=tasks.map(t=>{
+      if(!t||!validName(t.label,100)||typeof t.done!=='boolean')invalid();
+      return {label:t.label.trim(),done:t.done};
+    });
+    if(!focus.trim()&&!maxLoss&&!maxTrades&&!clean.length&&!review.trim()&&!grade)invalid();
+    return {date,focus:focus.trim(),maxLoss,maxTrades,tasks:clean,review:review.trim(),grade};
+  }
+  function copyPlan(plan,date){
+    const {focus,maxLoss,maxTrades,tasks}=plan;
+    return {date,focus,maxLoss,maxTrades,tasks:tasks.map(t=>({label:t.label,done:false})),grade:'',review:''};
+  }
+  // The intraday low is measured from zero after commissions. A later win
+  // does not erase an earlier crossing. Equal timestamps keep insertion order.
+  function sessions(plans,entries){
+    const daily=new Map(plans.map(p=>[p.date,{plan:p,n:0,pnl:0,low:0,done:p.tasks.filter(t=>t.done).length}]));
+    for(const t of entries.filter(t=>t.type==='trade'&&daily.has(t.date)).sort(M.sort)){
+      const row=daily.get(t.date);
+      row.n++;
+      row.pnl+=M.net(t);
+      row.low=Math.min(row.low,row.pnl);
+    }
+    for(const row of daily.values()){
+      const {maxLoss,maxTrades}=row.plan;
+      row.exceeded=(maxLoss>0&&-row.low>maxLoss)||(maxTrades>0&&row.n>maxTrades);
+      row.reached=(maxLoss>0&&-row.low>=maxLoss)||(maxTrades>0&&row.n>=maxTrades);
+    }
+    return daily;
+  }
   function account(a){
     const db=M.validate(a);
     if(!validId(a.id)||!validName(a.name,32)||!Array.isArray(a.positions)||!Array.isArray(a.flows))invalid();
-    if(a.entries.length+a.positions.length+a.flows.length>25000)invalid();
+    if(!Array.isArray(a.plans)||a.entries.length+a.positions.length+a.flows.length+a.plans.length>25000)invalid();
+    const dates=new Set();
+    const plans=a.plans.map(p=>{
+      if(!p||dates.has(p.date))invalid();
+      dates.add(p.date);
+      return checkedPlan(p);
+    });
     const ids=new Set(a.entries.map(t=>t.id));
     function base(t){
       if(!t||!validId(t.id)||ids.has(t.id)||!M.validDate(t.date)||typeof t.time!=='string'||
@@ -32,20 +71,20 @@ const Ledger = ((M)=>{
          !amount(t.fee)||typeof t.strategy!=='string'||t.strategy.length>40)invalid();
       return {...common,symbol:t.symbol,side:t.side,entry:t.entry,quantity:t.quantity,fee:t.fee,strategy:t.strategy};
     });
-    return {...db,id:a.id,name:a.name.trim(),positions,flows};
+    return {...db,id:a.id,name:a.name.trim(),positions,flows,plans};
   }
   function validate(source){
     if(!source || typeof source!=='object')invalid();
     if(source.schema===undefined && source.version===1){
-      if(['accounts','positions','flows','active'].some(key=>Object.hasOwn(source,key)))invalid();
+      if(['accounts','positions','flows','active','plans'].some(key=>Object.hasOwn(source,key)))invalid();
       const data=M.validate(source);
       return {...fresh(),accounts:[{...defaultAccount(),...data}]};
     }
-    if(source.schema!==3||!Array.isArray(source.accounts)||!source.accounts.length||!validId(source.active))invalid();
-    const accounts=source.accounts.map(account);
+    if(![3,4].includes(source.schema)||!Array.isArray(source.accounts)||!source.accounts.length||!validId(source.active))invalid();
+    const accounts=source.accounts.map(a=>account(source.schema===3?{plans:[],...a}:a));
     if(new Set(accounts.map(a=>a.id)).size!==accounts.length||!accounts.some(a=>a.id===source.active))invalid();
     if(new Set(accounts.map(a=>a.name.toLowerCase())).size!==accounts.length)invalid();
-    return {schema:3,active:source.active,accounts};
+    return {schema:4,active:source.active,accounts};
   }
   // A copy always gets its own account. Never merge two histories by trade ID.
   function appendBackup(book,backup){
@@ -78,17 +117,32 @@ const Ledger = ((M)=>{
     }
     return {pnl,credits,debits,total:db.capital+credits-debits+pnl};
   }
+  function splitExit(p,quantity){
+    const size=M.decimal(p.quantity),part=M.decimal(quantity);
+    if(!size||!part||part>size)throw Error('Укажите объём больше нуля в пределах остатка позиции.');
+    // Round the share of the remaining entry fee once. The final exit
+    // receives the entire remainder, even after many small fills.
+    const entryFee=Number((BigInt(p.fee)*part+size/2n)/size);
+    return {quantity:M.decimalText(part),remaining:M.decimalText(size-part),entryFee};
+  }
+  function previewClose(p,end){
+    const split=splitExit(p,end.quantity===undefined?p.quantity:end.quantity);
+    const gross=M.priceResult(p.side,p.entry,end.exit,split.quantity);
+    if(!Number.isFinite(gross))throw Error('Проверьте цену выхода и размер результата.');
+    if(!amount(end.fee)||!amount(end.fee+split.entryFee))throw Error('Проверьте комиссию.');
+    return {...split,gross,fee:split.entryFee+end.fee};
+  }
   function closePosition(db,id,end){
     const p=db.positions.find(t=>t.id===id);
     if(!p)throw Error('Открытая позиция не найдена.');
     if(!M.validDate(end.date)||end.date+end.time<p.date+p.time)throw Error('Закрытие не может быть раньше открытия.');
-    const gross=M.priceResult(p.side,p.entry,end.exit,p.quantity);
-    if(!Number.isFinite(gross))throw Error('Проверьте цену выхода и размер результата.');
-    if(!amount(end.fee)||!amount(end.fee+p.fee))throw Error('Проверьте комиссию.');
-    const trade={id,type:'trade',date:end.date,time:end.time,side:p.side,symbol:p.symbol,fee:p.fee+end.fee,
-      gross,prices:{entry:p.entry,exit:end.exit,quantity:p.quantity},opened:p.date+'T'+p.time,
+    const {quantity,remaining,entryFee,gross,fee}=previewClose(p,end);
+    const trade={id:remaining==='0'?id:uniqueId(),type:'trade',date:end.date,time:end.time,side:p.side,symbol:p.symbol,fee,entryFee,
+      gross,prices:{entry:p.entry,exit:end.exit,quantity},opened:p.date+'T'+p.time,
       note:p.note,...(p.strategy?{strategy:p.strategy}:{})};
-    return account({...db,positions:db.positions.filter(x=>x.id!==id),entries:[...db.entries,trade]});
+    const positions=remaining==='0'?db.positions.filter(x=>x.id!==id):
+      db.positions.map(x=>x.id===id?{...p,quantity:remaining,fee:p.fee-entryFee}:x);
+    return account({...db,positions,entries:[...db.entries,trade]});
   }
   function groups(trades,by){
     const grouped=new Map();
@@ -119,11 +173,17 @@ const Ledger = ((M)=>{
     }
     return {...defaultAccount('demo','Демо'),...db,
       entries:db.entries.map((t,i)=>t.type==='trade'?{...t,strategy:['Пробой','По тренду','Откат','Пробой','Диапазон'][i%5]}:t).concat(earlier),
+      plans:[2,7,14,16,21,24,28,M.grid(month).len].map((day,i)=>({
+        date:month+'-'+M.pad(day),focus:['Разобрать сделки по BTC и ETH','Проверить уровни на графике','Следить за исполнением плана'][i%3],
+        maxLoss:15000,maxTrades:i===7?4:3,
+        tasks:['Проверить календарь событий','Записать условия входа','Подвести итоги'].map((label,n)=>({label,done:n<2||i%3===0})),
+        review:i===7?'':'Записал причины входа и сверил комиссии.',grade:['followed','mixed','missed','followed','mixed','followed','followed',''][i]
+      })),
       positions:[
         {id:'exampleB',date:month+'-24',time:'14:25',symbol:'ETH/USDT',side:'long',entry:'2450',quantity:'0.8',fee:85,strategy:'Откат',note:'Пример открытой позиции'},
         {id:'exampleS',date:month+'-27',time:'10:10',symbol:'SOL/USDT',side:'short',entry:'158.4',quantity:'14',fee:110,strategy:'Пробой',note:''}
       ]};
   }
-  return {defaultAccount,fresh,current,account,validate,appendBackup,replace,uniqueId,delta,capital,closePosition,groups,yearRows,demoAccount};
+  return {checkedPlan,copyPlan,sessions,splitExit,previewClose,defaultAccount,fresh,current,account,validate,appendBackup,replace,uniqueId,delta,capital,closePosition,groups,yearRows,demoAccount};
 })(typeof module==='object'?require('./model.js'):Model);
 if(typeof module==='object')module.exports=Ledger;

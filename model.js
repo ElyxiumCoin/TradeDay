@@ -29,6 +29,10 @@ const Model = (() => {
     const [a,b='']=clean.split('.');
     return BigInt(a||0)*SCALE+BigInt(b.padEnd(8,'0'));
   }
+  function decimalText(units){
+    const fraction=String(units%SCALE).padStart(8,'0').replace(/0+$/,'');
+    return String(units/SCALE)+(fraction?'.'+fraction:'');
+  }
   function priceResult(side,entry,exit,quantity){
     const a=decimal(entry),b=decimal(exit),q=decimal(quantity);
     if(!['long','short'].includes(side)||!a||!b||!q)return NaN;
@@ -89,6 +93,10 @@ const Model = (() => {
           if(typeof t.opened!=='string'||!validDate(t.opened.slice(0,10))||!/^.{10}T([01]\d|2[0-3]):[0-5]\d$/.test(t.opened)||t.opened>date+'T'+time)fail();
           row.opened=t.opened;
         }
+        if(t.entryFee!==undefined){
+          if(!t.opened||!validAmount(t.entryFee)||t.entryFee<0||t.entryFee>fee)fail();
+          row.entryFee=t.entryFee;
+        }
         if(t.prices!==undefined){
           if(!t.prices||typeof t.prices!=='object')fail();
           const {entry,exit,quantity}=t.prices;
@@ -133,14 +141,14 @@ const Model = (() => {
     const value=v=>(v/100).toFixed(2).replace('.',',');
     const quote=v=>'"'+String(v).replace(/"/g,'""')+'"';
     const str=v=>quote(/^[\s\u0000-\u001f]*[=+@\-]/.test(v)?"'"+v:v);
-    const rows=db.entries.filter(e=>e.type==='trade').sort(sort).map(t=>[t.date,t.time,str(t.symbol),t.side==='long'?'Лонг':'Шорт',value(t.gross),value(t.fee),value(net(t)),db.currency,str(t.note),...[t.prices?.entry,t.prices?.exit,t.prices?.quantity].map(v=>v?str(v.replace(/\s/g,'').replace('.',',')):''),str(t.strategy||''),str(t.opened||'')].join(';'));
-    return '\ufeffДата;Время;Инструмент;Направление;Результат до комиссии;Комиссия;Итог;Валюта;Заметка;Цена входа;Цена выхода;Количество;Стратегия;Открытие\r\n'+rows.join('\r\n');
+    const rows=db.entries.filter(e=>e.type==='trade').sort(sort).map(t=>[t.date,t.time,str(t.symbol),t.side==='long'?'Лонг':'Шорт',value(t.gross),value(t.fee),value(net(t)),db.currency,str(t.note),...[t.prices?.entry,t.prices?.exit,t.prices?.quantity].map(v=>v?str(v.replace(/\s/g,'').replace('.',',')):''),str(t.strategy||''),str(t.opened||''),t.entryFee===undefined?'':value(t.entryFee),t.entryFee===undefined?'':value(t.fee-t.entryFee)].join(';'));
+    return '\ufeffДата;Время;Инструмент;Направление;Результат до комиссии;Комиссия;Итог;Валюта;Заметка;Цена входа;Цена выхода;Количество;Стратегия;Открытие;Комиссия за вход;Комиссия за выход\r\n'+rows.join('\r\n');
   }
   function ics(event){
     const clean=v=>v.replace(/\\/g,'\\\\').replace(/\r?\n|\r/g,'\\n').replace(/[;,]/g,'\\$&');
     const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//TradeDay//Calendar//RU','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:'+event.id+'@tradeday.local','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+event.date.replace(/-/g,'')+'T'+event.time.replace(':','')+'00','DURATION:PT30M','SUMMARY:'+clean(event.title),'DESCRIPTION:'+clean(event.note),'END:VEVENT','END:VCALENDAR',''];
     return lines.map(x=>{let line='',out='';for(const c of x){if(new TextEncoder().encode(line+c).length>74){out+=line+'\r\n';line=' '}line+=c}return out+line}).join('\r\n');
   }
-  return {iso,today,local,monthOf,shift,grid,week,addDays,recentSymbols,priceResult,pad,cents,net,sort,stats,currencies,fresh,validate,validDate,sample,csv,ics};
+  return {decimal,decimalText,iso,today,local,monthOf,shift,grid,week,addDays,recentSymbols,priceResult,pad,cents,net,sort,stats,currencies,fresh,validate,validDate,sample,csv,ics};
 })();
 if(typeof module==='object')module.exports=Model;
