@@ -1,5 +1,6 @@
 'use strict';
 const glyphs={
+ target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M7.5 3v4M16.5 3v4M8 14h.15M12 14h.15M16 14h.15M8 17.5h.15M12 17.5h.15"/>',
  book:'<path d="M5 18V5a2 2 0 012-2h12.5v18H7a2 2 0 110-4h12M5 18v1M9 7h6M9 10.5h4"/>',
  chart:'<path d="M4 20v-8M10 20V4M16 20V9M22 20V6" stroke-width="2.4"/>',
@@ -76,7 +77,7 @@ function chart(trades,st,large=false){
   }
   const [endX,endY]=coords.at(-1),c=st.pnl<0?'#ff737d':'#bafb67';
   return `<div class="graph ${large?'large':''}" data-chart>
-  <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Накопленный результат за месяц, ${cash(st.pnl)}">
+  <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Накопленный результат за период, ${cash(st.pnl)}">
   <defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${c}" stop-opacity=".31"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
   ${[.12,.5,.88].map(k=>`<path d="M0 ${h*k}h480" stroke="#ffffff1c" stroke-dasharray="4 6"/>`).join('')}
   <path d="${d} L${endX} ${h} H${p}Z" fill="url(#wash)"/>

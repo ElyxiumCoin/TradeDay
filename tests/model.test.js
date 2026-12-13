@@ -49,3 +49,37 @@ test('Экспорт события, перенос строк и кирилли
   assert.ok(text.includes('Заседание\\, отчёт\\; план'));
   assert.ok(text.split('\r\n').every(l=>Buffer.byteLength(l)<=75));
 });
+test('Пн–Вс с переходами года, 29 февраля и сменой времени',()=>{
+  assert.deepEqual(M.week('2027-01-01'),['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03']);
+  assert.equal(M.week('2024-02-29')[6],'2024-03-03');
+  assert.equal(M.addDays('2026-03-29',1),'2026-03-30');
+  assert.equal(M.addDays('2026-10-25',-7),'2026-10-18');
+});
+test('Расчёт по ценам с точностью до восьми знаков и округлением до центов',()=>{
+  assert.equal(M.priceResult('long','8.19','8,2','1.5'),2);
+  assert.equal(M.priceResult('short','8.19','8.2','1.5'),-2);
+  assert.equal(M.priceResult('short','125.50','100','3'),7650);
+  assert.equal(M.priceResult('long','0.00000001','0.00000004','1 000 000'),3);
+  assert.equal(M.priceResult('long','80000.12345677','80000.12345678','0.01'),0);
+  assert.equal(M.priceResult('long','12','12','2'),0);
+  for(const q of ['0','-1','NaN','1e8','1234567890123','1.000000001',''])assert.ok(Number.isNaN(M.priceResult('long','10','12',q)));
+  assert.ok(Number.isNaN(M.priceResult('long','1','999999999','2')));
+});
+test('Копии 2.0 читаются, старые поля сохраняются, цены и цель проверяются',()=>{
+  const old={version:1,currency:'UAH',capital:550000,entries:[basic]};
+  const updated=M.validate(old);
+  assert.equal(updated.goal,0);
+  assert.deepEqual(updated.entries,[basic]);
+  const trade={...basic,prices:{entry:'125.50',exit:'100',quantity:'3'},fee:45,gross:7650};
+  const db={...updated,goal:55000,entries:[trade]};
+  assert.deepEqual(M.validate(JSON.parse(JSON.stringify(db))),db);
+  assert.equal(M.stats(db.entries).pnl,7605);
+  assert.ok(M.csv(db).includes('"125,50";"100";"3"'));
+  for(const goal of [-10,'15',1.25,1e11])assert.throws(()=>M.validate({...db,goal}));
+  assert.throws(()=>M.validate({...db,entries:[{...trade,gross:7651}]}));
+});
+test('Быстрые инструменты отсортированы по дате без повторов и событий',()=>{
+  const rows=[basic,{...basic,symbol:'AAPL',date:'2026-12-14'},{...basic,date:'2026-12-10'},{type:'event'}];
+  assert.deepEqual(M.recentSymbols(rows),['AAPL','BTC/USDT','ETH/USDT','SOL/USDT']);
+  assert.equal(rows[0],basic);
+});

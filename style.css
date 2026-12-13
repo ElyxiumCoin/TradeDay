@@ -394,3 +394,150 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--lime)}
  .telegram .calendar.panel{padding:8px}
  .telegram .week{margin:8px 0}
 }
+
+/* Period controls and goals */
+.monthbar{gap:12px;flex-wrap:wrap}
+.period{display:flex;background:#0e1013;padding:3px;border:1px solid #262a2e;border-radius:12px;gap:3px}
+.period button{font-size:.875rem;font-weight:500;min-height:31px;border-radius:9px;padding:0 14px;color:var(--dim)}
+.period button[aria-pressed=true]{background:#2c3430;color:var(--lime)}
+.goal,.goal-label,.journal-total,.side-row>span:first-child,.averages,.agenda-day,.agenda-info small{display:flex;align-items:center}
+.goal{margin-top:16px;font-size:.875rem;grid-column:1/-1;justify-content:space-between;flex-wrap:wrap;gap:8px;width:100%;padding:0;min-height:26px;text-align:left}
+.goal-label{gap:6px;color:#b8bec5}
+.goal b,.goal-label svg{color:var(--lime)}
+.bar{width:100%;border-radius:20px;display:flex;height:6px;overflow:hidden;background:#2a3035}
+.bar i{height:100%;display:block;background:currentColor}
+.goal i{color:var(--lime)}
+.summary .graph{height:104px}
+.summary .metrics{padding-top:13px}
+.weekly .grid{flex:0 0 auto}
+.agenda{margin-top:22px;border-top:1px solid var(--line);padding-top:20px}
+.agenda h2{margin-bottom:8px}
+.agenda-day{width:100%;justify-content:space-between;text-align:left;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);min-height:55px}
+.agenda-day:last-child{border-bottom:0}
+.agenda-day:disabled{opacity:.4}
+.agenda-day .when{width:102px;font-size:.9375rem;font-weight:500}
+.agenda-day b{min-width:92px;max-width:41%;text-align:right;overflow-wrap:anywhere}
+.agenda-day b svg{color:var(--dim);margin-left:auto}
+.agenda-info{flex:1;min-width:0}
+.agenda-info small{white-space:nowrap;display:block;text-overflow:ellipsis;overflow:hidden}
+.agenda-info .eventdot{display:inline-block;margin:0 6px 1px 0}
+.agenda-info .bar{height:4px;margin-top:6px}
+.breakdown{margin-top:var(--gap)}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin:18px 0 20px}
+.side-row>span:first-child{justify-content:space-between;gap:6px;flex-wrap:wrap;overflow-wrap:anywhere}
+.side-row .bar{margin:11px 0}
+.averages{gap:16px;justify-content:space-between;padding-top:16px;border-top:1px solid var(--line)}
+.averages span{min-width:0;flex:1;overflow-wrap:anywhere}
+.averages b{display:block;margin-top:5px;font-size:1.125rem}
+.journal-total{color:var(--dim);font-size:.875rem;gap:10px 17px;flex-wrap:wrap;line-height:1.4}
+.journal-total strong{margin-left:auto;font-size:1.0625rem}
+.filters .chips{flex-wrap:wrap}
+.filters{margin-bottom:16px}
+.presets button{max-width:175px;overflow:hidden;white-space:nowrap;display:block;text-overflow:ellipsis}
+.presets{padding-right:0;margin-right:0}
+.calc-hint{font-size:.8125rem;margin:8px 0 0;color:var(--dim);line-height:1.35}
+#manual{margin-top:5px}
+#manual .segment{background:transparent;padding:0}
+#manual .segment label span{border:1px solid #343940}
+#manual label input:checked+span{border-color:currentColor}
+.sheetbody .total{font-size:.9375rem}
+#entryform .primary{position:sticky;bottom:8px;z-index:1;box-shadow:0 0 0 6px #181b20}
+.sheetbody #entryform :is(input,textarea){scroll-margin-bottom:85px}
+button.full{overflow-wrap:anywhere}
+button.full.light{height:auto}
+@media(max-width:1110px){
+ .calendar .monthbar{gap:8px}
+ .period button{padding:0 10px}
+ .calendar .monthname{font-size:1.125rem}
+}
+@media(min-width:801px) and (max-width:1030px),(max-width:610px){
+ .monthbar{gap:9px}
+ .period{order:3;width:100%}
+ .period button{flex:1;min-height:30px}
+ .calendar .week{margin-top:15px}
+}
+@media(max-width:800px){
+ .summary .graph{height:76px}
+ .summary .goal{margin-top:0}
+ .goal{font-size:.8125rem;gap:6px}
+ .bar{height:5px}
+ .agenda{margin-top:14px;padding:14px 3px 0}
+ .agenda h2{font-size:1.125rem}
+ .agenda-day{gap:10px;min-height:49px;padding:9px 0}
+ .agenda-day .when{width:84px;font-size:.875rem}
+ .agenda-day b{min-width:56px;font-size:.9375rem}
+ .agenda-info small,.sides small{font-size:.8125rem}
+ .sides{gap:16px;margin:16px 0}
+ .averages{gap:8px;align-items:start}
+ .averages small{font-size:.8125rem}
+ .averages b{font-size:1rem}
+ .filters .chips{flex-wrap:nowrap;padding-right:var(--pad);margin-right:calc(-1 * var(--pad))}
+ .filters .chips button{font-size:.875rem;padding:0 12px;flex-grow:0}
+ .journal-total{gap:6px 12px;font-size:.8125rem}
+ .journal-total strong{font-size:.9375rem}
+}
+@media(max-width:540px){
+ .calendar .monthname{font-size:1.075rem}
+ .monthbar{padding:0 2px;gap:8px 3px}
+ .monthname{font-size:1rem}
+ .monthname svg{width:14px}
+ .agenda-day .when{width:82px}
+ .calendar .week{margin-top:10px}
+ .period{padding:3px}
+ .summary .graph{height:68px}
+ .goal:has(.bar){padding-bottom:2px}
+ .summary .goal:not(:has(.bar)){margin-top:-4px}
+ .summary .value{font-size:1.55rem}
+ .summary .longval{font-size:1.125rem}
+ .summary .metrics{padding-top:10px}
+ .breakdown h2{font-size:1.125rem}
+ .averages small{min-height:32px}
+ .side-row>span:first-child{font-size:.9375rem}
+ .sides small{font-size:.75rem}
+ .side-row .bar{margin:8px 0}
+}
+@media(max-width:374px){
+ .monthname,.calendar .monthname{font-size:.9rem}
+ .monthname svg{width:12px}
+ .today{font-size:.75rem}
+ .summary .value{font-size:1.27rem}
+ .summary .longval{font-size:1rem}
+ .goal{font-size:.75rem}
+ .agenda-day{gap:5px}
+ .agenda-day .when{width:77px;font-size:.8125rem}
+ .agenda-day b{font-size:.875rem}
+ .averages small{font-size:.75rem}
+ .averages b{font-size:.875rem}
+}
+.weeklabel{display:flex;gap:.3em;align-items:center}
+@media(max-width:610px){
+ .weeklabel{display:grid;text-align:left;gap:2px}
+ .weeklabel span{font-size:.75rem;letter-spacing:0;color:var(--dim);font-weight:500}
+ .weeklabel{font-size:1rem}
+ .monthname{max-width:calc(100% - 152px)}
+ .six-weeks .day{min-height:46px;padding:6px 0;gap:4px}
+}
+@media(max-width:374px){
+ .weeklabel{font-size:.875rem}
+ .monthname{max-width:calc(100% - 133px)}
+}
+@media(max-width:540px) and (max-height:770px){
+ .top{height:50px}
+ .wrap#app{padding-top:3px}
+ .overview{gap:10px}
+ .summary.panel{padding:10px 13px;gap:8px}
+ .summary .value{font-size:1.37rem}
+ .summary .longval{font-size:1rem}
+ .summary .metrics{padding-top:8px}
+ .summary .kicker{font-size:.8125rem}
+ .summary .kicker .peek{height:21px}
+ .summary .metrics b{font-size:1rem}
+ .summary .graph{height:60px}
+ .summary .goal{gap:5px}
+ .calendar.panel{padding:8px}
+ .calendar .week{margin:8px 0}
+ .calendar .monthbar{gap:5px 3px}
+ .calendar .day{min-height:clamp(44px,6.6dvh,50px);padding:6px 0;gap:4px}
+ .calendar .legend{margin:10px 0 3px}
+ .period button{min-height:28px}
+}
