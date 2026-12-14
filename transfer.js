@@ -86,7 +86,7 @@ function reviewTrades(result,source,target){
     if(!added.length)return;
     try{
       await persist({...target,entries:[...target.entries,...added]});
-      closeSheet();example=false;page='book';filter='trade';query='';subset=null;
+      closeSheet();resetDesk();example=false;page='book';filter='trade';query='';subset=null;
       selected=added.map(t=>t.date).sort().at(-1);month=monthOf(selected);
       weekly=false;yearly=false;saveView();render(true);
       toast('Добавлено сделок · '+added.length,target);

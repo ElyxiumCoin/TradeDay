@@ -252,9 +252,10 @@ function yearCalendar(list){
     <div class="legend"><span><i></i>Прибыль</span><span><i></i>Убыток</span><span><i class="eventdot"></i>Событие</span></div></section>`;
 }
 function extras(list){
+  if(scheduleOpen)return `<div class="extra-panels schedule-positions">${positionsList(true)}</div>`;
   const events=list.filter(t=>t.type==='event');
-  const baseline=example?'':today();
-  const upcoming=events.filter(e=>e.date>=baseline);
+  const now=new Date(),baseline=example?'':today()+pad(now.getHours())+':'+pad(now.getMinutes());
+  const upcoming=events.filter(e=>e.date+e.time>=baseline);
   const visible=upcoming.length?upcoming.slice(0,3):events.slice(-3);
   return `<div class="extra-panels">${positionsList(true)}
     <section class="panel"><div class="sectionhead"><h2>${!example&&upcoming.length?'Ближайшие события':'События периода'}</h2>
@@ -262,7 +263,7 @@ function extras(list){
       ${visible.map(e=>row(e)).join('')||'<p class="hint">Добавьте событие или запланируйте разбор сделок. Дни с событиями отмечены в календаре.</p>'}
       ${events.length?'<button class="link see-events" data-go="events">Все события</button>':'<button class="light full" data-go="event">Запланировать событие</button>'}</section></div>`;
 }
-function comparePerformance(trades){
+function comparePerformance(trades,section){
   if(!trades.length)return '';
   const labels=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
   const days=Ledger.groups(trades,t=>(local(t.date).getDay()+6)%7);
@@ -275,22 +276,22 @@ function comparePerformance(trades){
       <span class="tower"><i style="height:${height}%;${s.pnl>=0?'bottom':'top'}:50%"></i></span>
       <small>${labels[i]}</small></button>`;
   }).join('');
+  if(section==='week')return `<section class="panel compare"><h2>По дням недели</h2><div class="weekday-chart">${bars}</div>
+      <small>Нажмите на день, чтобы открыть его сделки.</small></section>`;
   const groups=Ledger.groups(trades,t=>t.strategy||'').sort((a,b)=>b.stats.pnl-a.stats.pnl);
   const rows=groups.map(({key,stats:s})=>`<button class="entry" data-go="strategy:${esc(encodeURIComponent(key))}">
     <span class="entrycopy"><strong>${esc(key||'Без стратегии')}</strong><small>${tradeCount(s.n)} · Винрейт ${ru(s.rate,1)}%</small></span>
     <b class="${cls(s.pnl)}">${cash(s.pnl)}</b>${icon('next',16)}</button>`).join('');
-  return `<div class="extra-panels compare">
-    <section class="panel"><h2>По дням недели</h2><div class="weekday-chart">${bars}</div>
-      <small>Нажмите на день, чтобы открыть его сделки.</small></section>
-    <section class="panel"><h2>По стратегиям</h2>${rows}</section></div>`;
+  return `<section class="panel compare"><h2>По стратегиям</h2>${rows}</section>`;
 }
 function journalSubset(t){
   if(!subset)return true;
   if(t.type!=='trade')return false;
+  if(subset.kind==='slot')return Planner.matchesSlot(t,subset.value);
   if(subset.kind==='weekday')return (local(t.date).getDay()+6)%7===Number(subset.value);
   return (t[subset.kind]||'')===subset.value;
 }
 function openGroup(kind,value){
   const label=kind==='weekday'?['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'][Number(value)]:value||'Без стратегии';
-  page='book';filter='all';query='';subset={kind,value,label};render(true);
+  bookScope='period';historyLimit=60;page='book';filter='all';query='';subset={kind,value,label};render(true);
 }

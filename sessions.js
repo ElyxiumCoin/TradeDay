@@ -36,7 +36,7 @@ function quickActions(){
   const actions=[
     ['add:'+(date>today()?today():date),'chart','Закрытая сделка','Записать результат и комиссию'],
     ['position:'+(date>today()?today():date),'position','Открытая позиция','Сохранить вход и объём'],
-    ['event:'+date,'calendar','Событие','Добавить в календарь'],
+    ['event:'+date,'calendar','Событие','Один раз или по расписанию'],
     ['editPlan:'+date,'tasks','План дня','Задачи, лимиты и итоги'],
     ['importTrades','importFile','Импорт CSV','Загрузить несколько сделок']
   ];
@@ -137,7 +137,7 @@ function editPlan(day,review=false){
     try{
       await persist({...own,plans:[...own.plans.filter(x=>x.date!==day),plan]});
       if(example){example=false;saveView();page='calendar'}
-      if(page==='book'){subset=null;query='';filter='plan'}
+      if(page==='book'){bookScope='period';subset=null;query='';filter='plan'}
       closeSheet();daySheet(day);
     }catch(err){showError(err.message)}
   };
@@ -154,17 +154,6 @@ async function deletePlan(day){
   if(example||!planOf(day))return;
   await persist({...own,plans:own.plans.filter(p=>p.date!==day)});
   daySheet(day);
-}
-function planRows(list){
-  const q=query.trim().toLowerCase();
-  const found=plansInView().filter(p=>[p.date,p.focus,p.review,grades[p.grade],...p.tasks.map(t=>t.label)].join(' ').toLowerCase().includes(q));
-  if(!found.length)return q?empty('Планов не найдено','Измените запрос или сбросьте поиск.','Сбросить','reset'):
-    empty('Планов пока нет','Выберите день в календаре, чтобы составить план.',example?'Мой календарь':'Создать план',example?'mine':'editPlan:'+focusDate());
-  return [...Ledger.sessions(found,list).values()].map(r=>`<button class="entry plan-row" data-go="day:${r.plan.date}">
-    ${planRing(r.done,r.plan.tasks.length)}<span class="entrycopy">
-    <strong>${cap(dateText(r.plan.date,{weekday:'short',day:'numeric',month:'long'}))}</strong>
-    <small class="${r.reached?'warn':''}">${esc(sessionLabel(r)||grades[r.plan.grade]||r.plan.focus||sessionStatus(r))}</small></span>
-    <b class="${cls(r.pnl)}">${r.n?cash(r.pnl):'—'}</b>${icon('next',17)}</button>`).join('');
 }
 function disciplineReport(trades){
   const rows=[...Ledger.sessions(plansInView(),trades).values()];

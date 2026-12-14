@@ -72,6 +72,7 @@ const Model = (() => {
   const currencies={USD:'$',USDT:'₮',EUR:'€',UAH:'₴',RUB:'₽'};
   const fresh=()=>({version:1,currency:'USD',capital:0,goal:0,entries:[]});
   const validDate=d=>typeof d==='string' && /^(19|20|21)\d\d-\d\d-\d\d$/.test(d) && iso(local(d))===d;
+  const reminders=[0,5,15,30,60,1440];
   function validate(db){
     const fail=()=>{throw Error('Неверный формат резервной копии TradeDay.')};
     const validAmount=v=>Number.isInteger(v)&&Math.abs(v)<1e11;
@@ -106,8 +107,18 @@ const Model = (() => {
         }
         result.entries.push(row);
       }
-      else if(type==='event'&&typeof title==='string'&&title.trim()&&title.length<=100&&typeof important==='boolean')
-        result.entries.push({id,type,date,time,note,title,important});
+      else if(type==='event'&&typeof title==='string'&&title.trim()&&title.length<=100&&typeof important==='boolean'){
+        const event={id,type,date,time,note,title,important};
+        if(t.series!==undefined){
+          if(typeof t.series!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(t.series))fail();
+          event.series=t.series;
+        }
+        if(t.alarm!==undefined){
+          if(!reminders.includes(t.alarm))fail();
+          event.alarm=t.alarm;
+        }
+        result.entries.push(event);
+      }
       else fail();
     }
     return result;
@@ -144,11 +155,33 @@ const Model = (() => {
     const rows=db.entries.filter(e=>e.type==='trade').sort(sort).map(t=>[t.date,t.time,str(t.symbol),t.side==='long'?'Лонг':'Шорт',value(t.gross),value(t.fee),value(net(t)),db.currency,str(t.note),...[t.prices?.entry,t.prices?.exit,t.prices?.quantity].map(v=>v?str(v.replace(/\s/g,'').replace('.',',')):''),str(t.strategy||''),str(t.opened||''),t.entryFee===undefined?'':value(t.entryFee),t.entryFee===undefined?'':value(t.fee-t.entryFee)].join(';'));
     return '\ufeffДата;Время;Инструмент;Направление;Результат до комиссии;Комиссия;Итог;Валюта;Заметка;Цена входа;Цена выхода;Количество;Стратегия;Открытие;Комиссия за вход;Комиссия за выход\r\n'+rows.join('\r\n');
   }
-  function ics(event){
+  function ics(input){
+    const events=Array.isArray(input)?input:[input];
     const clean=v=>v.replace(/\\/g,'\\\\').replace(/\r?\n|\r/g,'\\n').replace(/[;,]/g,'\\$&');
-    const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//TradeDay//Calendar//RU','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:'+event.id+'@tradeday.local','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+event.date.replace(/-/g,'')+'T'+event.time.replace(':','')+'00','DURATION:PT30M','SUMMARY:'+clean(event.title),'DESCRIPTION:'+clean(event.note),'END:VEVENT','END:VCALENDAR',''];
-    return lines.map(x=>{let line='',out='';for(const c of x){if(new TextEncoder().encode(line+c).length>74){out+=line+'\r\n';line=' '}line+=c}return out+line}).join('\r\n');
+    const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//TradeDay//Calendar//RU','CALSCALE:GREGORIAN'];
+    const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+    for(const event of events){
+      lines.push('BEGIN:VEVENT','UID:'+event.id+'@tradeday.local','DTSTAMP:'+stamp,
+        'DTSTART:'+event.date.replace(/-/g,'')+'T'+event.time.replace(':','')+'00',
+        'DURATION:PT30M','SUMMARY:'+clean(event.title),'DESCRIPTION:'+clean(event.note));
+      if(event.alarm&&reminders.includes(event.alarm)){
+        lines.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+clean(event.title),
+          'TRIGGER:-PT'+event.alarm+'M','END:VALARM');
+      }
+      lines.push('END:VEVENT');
+    }
+    lines.push('END:VCALENDAR','');
+    // iCalendar folds physical lines at 75 octets, never inside a code point.
+    return lines.map(x=>{
+      let out='',length=0;
+      for(const c of x){
+        const n=c.codePointAt(0),size=n<128?1:n<2048?2:n<65536?3:4;
+        if(length+size>75){out+='\r\n ';length=1}
+        out+=c;length+=size;
+      }
+      return out;
+    }).join('\r\n');
   }
-  return {decimal,decimalText,iso,today,local,monthOf,shift,grid,week,addDays,recentSymbols,priceResult,pad,cents,net,sort,stats,currencies,fresh,validate,validDate,sample,csv,ics};
+  return {decimal,decimalText,iso,today,local,monthOf,shift,grid,week,addDays,recentSymbols,priceResult,pad,cents,net,sort,stats,currencies,fresh,validate,validDate,sample,csv,ics,reminders};
 })();
 if(typeof module==='object')module.exports=Model;
