@@ -11,19 +11,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TradeDay">
 <meta name="description" content="Личный календарь трейдера. Ведите несколько счетов, записывайте позиции и сделки, сравнивайте результаты за неделю, месяц и год.">
-<link rel="manifest" href="./app.webmanifest?v=8.0.0">
-<link rel="apple-touch-icon" href="./icon180.png?v=8.0.0">
-<link rel="icon" type="image/png" href="./icon192.png?v=8.0.0">
-<link rel="stylesheet" href="./style.css?v=8.0.0">
-<link rel="stylesheet" href="./portfolio.css?v=8.0.0">
-<link rel="stylesheet" href="./sessions.css?v=8.0.0">
-<link rel="stylesheet" href="./reports.css?v=8.0.0">
-<link rel="stylesheet" href="./desk.css?v=8.0.0">
-<link rel="stylesheet" href="./reviews.css?v=8.0.0">
-<link rel="stylesheet" href="./performance.css?v=8.0.0">
+<link rel="manifest" href="./app.webmanifest?v=9.0.0">
+<link rel="apple-touch-icon" href="./icon180.png?v=9.0.0">
+<link rel="icon" type="image/png" href="./icon192.png?v=9.0.0">
+<link rel="stylesheet" href="./style.css?v=9.0.0">
+<link rel="stylesheet" href="./portfolio.css?v=9.0.0">
+<link rel="stylesheet" href="./sessions.css?v=9.0.0">
+<link rel="stylesheet" href="./reports.css?v=9.0.0">
+<link rel="stylesheet" href="./desk.css?v=9.0.0">
+<link rel="stylesheet" href="./reviews.css?v=9.0.0">
+<link rel="stylesheet" href="./performance.css?v=9.0.0">
+<link rel="stylesheet" href="./day.css?v=9.0.0">
 <meta property="og:title" content="TradeDay · Календарь трейдера">
-<meta property="og:description" content="Календарь трейдера, график баланса и разбор сделок по времени, стратегиям и ошибкам.">
-<meta property="og:image" content="https://elyxiumcoin.github.io/TradeDay/avatar.jpg?v=8.0.0">
+<meta property="og:description" content="План дня, расписание, открытые позиции и разбор сделок в календаре трейдера.">
+<meta property="og:image" content="https://elyxiumcoin.github.io/TradeDay/avatar.jpg?v=9.0.0">
 <meta property="og:image:width" content="1254">
 <meta property="og:image:height" content="1254">
 <title>TradeDay · Календарь трейдера</title>
@@ -31,7 +32,7 @@
 <body>
 <header><div class="wrap top">
 <button class="brand" data-go="calendar" aria-label="TradeDay, календарь">
-<img src="./icon180.png?v=8.0.0" alt="" width="42" height="42"><span>Trade<span class="brand-day">Day</span></span></button>
+<img src="./icon180.png?v=9.0.0" alt="" width="42" height="42"><span>Trade<span class="brand-day">Day</span></span></button>
 <nav id="mainnav" aria-label="Разделы"></nav>
 <div class="toptools" id="toptools"></div></div></header>
 <main class="wrap" id="app"><div class="startup" role="status">Открываем календарь…</div></main>
@@ -40,22 +41,25 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" hidden id="restore" accept=".json,application/json">
 <noscript>Для работы календаря нужен JavaScript.</noscript>
-<script defer src="./reflections.js?v=8.0.0"></script>
-<script defer src="./model.js?v=8.0.0"></script>
-<script defer src="./telegram.js?v=8.0.0"></script>
-<script defer src="./ledger.js?v=8.0.0"></script>
-<script defer src="./ui.js?v=8.0.0"></script>
-<script defer src="./portfolio.js?v=8.0.0"></script>
-<script defer src="./sessions.js?v=8.0.0"></script>
-<script defer src="./exchange.js?v=8.0.0"></script>
-<script defer src="./report.js?v=8.0.0"></script>
-<script defer src="./cards.js?v=8.0.0"></script>
-<script defer src="./transfer.js?v=8.0.0"></script>
-<script defer src="./planner.js?v=8.0.0"></script>
-<script defer src="./schedule.js?v=8.0.0"></script>
-<script defer src="./insights.js?v=8.0.0"></script>
-<script defer src="./reviews.js?v=8.0.0"></script>
-<script defer src="./performance.js?v=8.0.0"></script>
-<script defer src="./account-view.js?v=8.0.0"></script>
-<script defer src="./app.js?v=8.0.0"></script>
+<script defer src="./reflections.js?v=9.0.0"></script>
+<script defer src="./model.js?v=9.0.0"></script>
+<script defer src="./telegram.js?v=9.0.0"></script>
+<script defer src="./ledger.js?v=9.0.0"></script>
+<script defer src="./ui.js?v=9.0.0"></script>
+<script defer src="./portfolio.js?v=9.0.0"></script>
+<script defer src="./sessions.js?v=9.0.0"></script>
+<script defer src="./exchange.js?v=9.0.0"></script>
+<script defer src="./report.js?v=9.0.0"></script>
+<script defer src="./cards.js?v=9.0.0"></script>
+<script defer src="./transfer.js?v=9.0.0"></script>
+<script defer src="./planner.js?v=9.0.0"></script>
+<script defer src="./schedule.js?v=9.0.0"></script>
+<script defer src="./insights.js?v=9.0.0"></script>
+<script defer src="./reviews.js?v=9.0.0"></script>
+<script defer src="./performance.js?v=9.0.0"></script>
+<script defer src="./account-view.js?v=9.0.0"></script>
+<script defer src="./routines.js?v=9.0.0"></script>
+<script defer src="./day.js?v=9.0.0"></script>
+<script defer src="./templates.js?v=9.0.0"></script>
+<script defer src="./app.js?v=9.0.0"></script>
 </body></html>

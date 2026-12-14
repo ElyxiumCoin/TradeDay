@@ -115,6 +115,8 @@ const Model = (() => {
       }
       else if(type==='event'&&typeof title==='string'&&title.trim()&&title.length<=100&&typeof important==='boolean'){
         const event={id,type,date,time,note,title,important};
+        if(t.completed!==undefined&&typeof t.completed!=='boolean')fail();
+        if(t.completed)event.completed=true;
         if(t.series!==undefined){
           if(typeof t.series!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(t.series))fail();
           event.series=t.series;

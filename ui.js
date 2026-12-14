@@ -75,7 +75,7 @@ function coin(t){
 }
 function row(t,showDate=true){
   const is=t.type==='trade', v=is?Model.net(t):0;
-  return `<button class="entry" data-go="item:${t.id}">${coin(t)}<span class="entrycopy"><strong>${tradeMarker(t)}${esc(is?t.symbol:t.title)}</strong><small>${is?direction(t):t.important?'Важное событие':'Событие'}<i>·</i>${showDate?dateText(t.date)+', ':''}${t.time}${is&&t.strategy&&!showDate?'<i>·</i>'+esc(t.strategy):''}</small></span>
+  return `<button class="entry" data-go="item:${t.id}">${coin(t)}<span class="entrycopy"><strong>${tradeMarker(t)}${esc(is?t.symbol:t.title)}</strong><small>${is?direction(t):t.completed?'Выполнено':t.important?'Важное событие':'Событие'}<i>·</i>${showDate?dateText(t.date)+', ':''}${t.time}${is&&t.strategy&&!showDate?'<i>·</i>'+esc(t.strategy):''}</small></span>
     ${is?`<b class="${cls(v)}">${cash(v)}</b>`:icon('next',18)}</button>`;
 }
 function chart(trades,st,large=false){

@@ -39,7 +39,12 @@ function updateRepeat(form,trade){
 }
 function eventDetails(t){
   const series=Planner.seriesEvents(db().entries,t);
-  return `<div class="pair"><span>Важность</span><b>${t.important?'Высокая':'Обычная'}</b></div>
+  return `${example?'':`<div class="event-controls">
+    <button data-go="completeEvent:${t.id}" class="light">${icon(t.completed?'recurrence':'check',18)}${t.completed?'Вернуть в план':'Выполнено'}</button>
+    ${t.completed?'':`<button data-go="shiftEvent:${t.id}" class="light">${icon('clock',17)}Перенести</button>`}
+    </div>`}
+    <div class="pair"><span>Статус</span><b>${t.completed?'Выполнено':'В плане'}</b></div>
+    <div class="pair"><span>Важность</span><b>${t.important?'Высокая':'Обычная'}</b></div>
     ${t.alarm?`<div class="pair"><span>Напоминание в .ics</span><b>${reminderLabel(t.alarm)}</b></div>`:''}
     ${series.length>1?`<button class="pair" data-go="series:${t.id}"><span>Событий в серии</span><b>${series.length}</b>${icon('next',16)}</button>`:''}`;
 }
@@ -77,12 +82,12 @@ function exportEvents(events){
   return download(name,Model.ics(events),'text/calendar');
 }
 function scheduled(list){
-  const events=list.filter(e=>e.type==='event'&&(scheduleFilter!=='pinned'||e.important));
+  const events=list.filter(e=>e.type==='event'&&(scheduleFilter!=='pinned'||e.important)&&(scheduleFilter!=='pending'||!e.completed));
   if(scheduleFilter!=='all')return events;
   return [...events,...plansInView().map(p=>({...p,type:'plan',time:''}))].sort(sort);
 }
 function scheduleRows(data){
-  if(!data.length)return empty(scheduleFilter==='pinned'?'Нет важных событий':'Расписание пусто',
+  if(!data.length)return empty(scheduleFilter==='pinned'?'Нет важных событий':scheduleFilter==='pending'?'Нет незавершённых событий':'Расписание пусто',
     'Выберите другую дату или добавьте событие.','Новое событие','event');
   const schedule=data.slice(0,scheduleLimit);
   let prev='';
@@ -93,11 +98,11 @@ function scheduleRows(data){
     const title=plan?t.focus||'План дня':t.title;
     const when=t.date===today()?'Сегодня':cap(dateText(t.date,{weekday:'short'}));
     return `${head?`<button class="schedule-day" data-go="day:${t.date}">${when} · ${dateText(t.date,{day:'numeric',month:'long'})}${icon('next',15)}</button>`:''}
-    <button class="timeline-row ${plan?'is-plan':t.important?'is-pinned':''}" data-go="${plan?'day:'+t.date:'item:'+t.id}">
+    <button class="timeline-row ${t.completed?'event-done':''} ${plan?'is-plan':t.important?'is-pinned':''}" data-go="${plan?'day:'+t.date:'item:'+t.id}">
     <b>${plan?'План':t.time}</b><i></i><span class="entrycopy"><strong>${esc(title)}</strong>
     <small>${plan?(t.tasks.length?'Задачи · '+done+' из '+t.tasks.length:grades[t.grade]||'План дня'):
-      [t.important?'Важное':'Событие',t.series?'Серия':'',t.alarm?reminderLabel(t.alarm):''].filter(Boolean).join(' · ')}</small></span>
-    ${icon(plan?'tasks':t.important?'pin':t.series?'recurrence':'clock',18)}</button>`;
+      [t.completed?'Выполнено':t.important?'Важное':'Событие',t.series?'Серия':'',t.alarm?reminderLabel(t.alarm):''].filter(Boolean).join(' · ')}</small></span>
+    ${icon(plan?'tasks':t.completed?'check':t.important?'pin':t.series?'recurrence':'clock',18)}</button>`;
   }).join('')+(schedule.length<data.length?`<button class="light full" data-go="moreSchedule">Показать ещё · ${data.length-schedule.length}</button>`:'');
 }
 function scheduleView(list){
@@ -105,7 +110,7 @@ function scheduleView(list){
   return `<section class="panel calendar schedule">${monthBar()}
     <div class="sectionhead"><h2>Расписание</h2>
       <button class="link" data-go="event">${icon('plus',17)}Событие</button></div>
-    <div class="chips schedule-filters">${[['all','Всё'],['events','События'],['pinned','Важные']].map(([k,label])=>
+    <div class="chips schedule-filters">${[['all','Всё'],['events','События'],['pinned','Важные'],['pending','В плане']].map(([k,label])=>
       `<button class="${scheduleFilter===k?'on':''}" aria-pressed="${scheduleFilter===k}" data-go="scopeSchedule:${k}">${label}</button>`).join('')}</div>
     ${!example&&events.length?`<button class="link agenda-export" data-go="exportSchedule">${icon('export',16)}В календарь телефона · ${events.length}</button>`:''}
     <div id="scheduleRows">${scheduleRows(data)}</div></section>`;

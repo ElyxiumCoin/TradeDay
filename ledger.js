@@ -43,6 +43,14 @@ const Ledger = ((M)=>{
     }
     return daily;
   }
+  function checkedTemplate(t){
+    if(!t||!validId(t.id)||!validName(t.name,40)||!Array.isArray(t.tasks))invalid();
+    const {focus,maxTrades,maxLoss,tasks}=checkedPlan({
+      date:'2000-01-01',focus:t.focus,maxTrades:t.maxTrades,maxLoss:t.maxLoss,grade:'',review:'',
+      tasks:t.tasks.map(label=>({label,done:false}))
+    });
+    return {id:t.id,name:t.name.trim(),focus,maxTrades,maxLoss,tasks:tasks.map(t=>t.label)};
+  }
   function account(a){
     const db=M.validate(a);
     if(!validId(a.id)||!validName(a.name,32)||!Array.isArray(a.positions)||!Array.isArray(a.flows))invalid();
@@ -71,7 +79,11 @@ const Ledger = ((M)=>{
          !amount(t.fee)||typeof t.strategy!=='string'||t.strategy.length>40)invalid();
       return {...common,symbol:t.symbol,side:t.side,entry:t.entry,quantity:t.quantity,fee:t.fee,strategy:t.strategy};
     });
-    return {...db,id:a.id,name:a.name.trim(),positions,flows,plans};
+    if(a.templates!==undefined&&!Array.isArray(a.templates))invalid();
+    const templates=(a.templates||[]).map(checkedTemplate);
+    if(new Set(templates.map(t=>t.id)).size!==templates.length||
+       new Set(templates.map(t=>t.name.toLowerCase())).size!==templates.length)invalid();
+    return {...db,id:a.id,name:a.name.trim(),positions,flows,plans,...(templates.length?{templates}:{})};
   }
   function validate(source){
     if(!source || typeof source!=='object')invalid();
@@ -197,11 +209,13 @@ const Ledger = ((M)=>{
         tasks:['Проверить календарь событий','Записать условия входа','Подвести итоги'].map((label,n)=>({label,done:n<2||i%3===0})),
         review:i===7?'':'Записал причины входа и сверил комиссии.',grade:['followed','mixed','missed','followed','mixed','followed','followed',''][i]
       })),
+      templates:[{id:'examplePlan',name:'Начало дня',focus:'Сверить календарь и план',maxLoss:15000,maxTrades:4,
+        tasks:['Проверить расписание','Записать условия входа','Разобрать сделки']}],
       positions:[
         {id:'exampleB',date:month+'-24',time:'14:25',symbol:'ETH/USDT',side:'long',entry:'2450',quantity:'0.8',fee:85,strategy:'Откат',note:'Пример открытой позиции'},
         {id:'exampleS',date:month+'-27',time:'10:10',symbol:'SOL/USDT',side:'short',entry:'158.4',quantity:'14',fee:110,strategy:'Пробой',note:''}
       ]};
   }
-  return {checkedPlan,copyPlan,sessions,splitExit,previewClose,defaultAccount,fresh,current,account,validate,appendBackup,replace,uniqueId,delta,capital,closePosition,groups,yearRows,demoAccount};
+  return {checkedPlan,checkedTemplate,copyPlan,sessions,splitExit,previewClose,defaultAccount,fresh,current,account,validate,appendBackup,replace,uniqueId,delta,capital,closePosition,groups,yearRows,demoAccount};
 })(typeof module==='object'?require('./model.js'):Model);
 if(typeof module==='object')module.exports=Ledger;

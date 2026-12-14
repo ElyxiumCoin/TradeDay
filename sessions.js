@@ -40,6 +40,7 @@ function quickActions(){
     ['editPlan:'+date,'tasks','План дня','Задачи, лимиты и итоги'],
     ['importTrades','importFile','Импорт CSV','Загрузить несколько сделок']
   ];
+  if(!example)actions.splice(4,0,['templates:'+date,'copy','Шаблоны планов','Выбрать дни и заполнить календарь']);
   modal('Новая запись',`<p class="quick-account">Личный счёт · ${esc(own.name)} · ${own.currency}</p>
     <div class="quick-menu">${actions.map(([go,ico,label,description])=>`<button data-go="${go}"><i>${icon(ico,22)}</i>
     <span><strong>${label}</strong><small>${description}</small></span>${icon('next',18)}</button>`).join('')}</div>
@@ -139,7 +140,7 @@ function editPlan(day,review=false){
       await persist({...own,plans:[...own.plans.filter(x=>x.date!==day),plan]});
       if(example){example=false;saveView();page='calendar'}
       if(page==='book'){bookScope='period';subset=null;query='';filter='plan'}
-      closeSheet();daySheet(day);
+      closeSheet();returnToDay(day);
     }catch(err){showError(err.message)}
   };
 }
@@ -149,12 +150,13 @@ async function toggleTask(day,index){
   const tasks=row.tasks.map((t,i)=>i===Number(index)?{...t,done:!t.done}:t);
   const scroll=sheet.scrollTop;
   await persist({...own,plans:own.plans.map(p=>p.date===day?{...p,tasks}:p)});
-  daySheet(day);sheet.scrollTop=scroll;
+  returnToDay(day);sheet.scrollTop=scroll;
 }
 async function deletePlan(day){
   if(example||!planOf(day))return;
+  const before=own;
   await persist({...own,plans:own.plans.filter(p=>p.date!==day)});
-  daySheet(day);
+  if(onDesk()){closeSheet();render();toast('План удалён',before)}else daySheet(day);
 }
 function disciplineReport(trades){
   const rows=[...Ledger.sessions(plansInView(),trades).values()];

@@ -139,7 +139,7 @@ function reviewEditor(id,queue=null){
         return reviewEditor(queue.ids[index],{...queue,index});
       }
       if(!queue)return detail(id);
-      if(queue.day)return daySheet(queue.day);
+      if(queue.day)return returnToDay(queue.day);
       closeSheet();toast(next?'Разбор сохранён':'Подборка разобрана');
     }catch(err){showError(err.message)}
   };
