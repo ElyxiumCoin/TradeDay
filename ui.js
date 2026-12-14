@@ -1,5 +1,7 @@
 'use strict';
 const glyphs={
+ share:'<path d="M12 15V2m-5 5 5-5 5 5M6 10H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1"/>',
+ importFile:'<path d="M12 3v12m-4-4 4 4 4-4M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/>',
  tasks:'<rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="4" rx="2" fill="var(--card)"/><path d="m8 13 3 3 5-6"/>',
  copy:'<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/>',
  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
@@ -34,7 +36,7 @@ const cls=v=>v>0?'gain':v<0?'loss':'flat';
 const ru=(n,f=0)=>Math.abs(n).toLocaleString('ru-RU',{minimumFractionDigits:f,maximumFractionDigits:f}).replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0');
 const sign=n=>n<0?'−':n>0?'+':'';
 const curr=()=>Model.currencies[db().currency];
-function cash(n,mode='normal'){
+function cash(n,mode='normal',currency=db().currency){
   if(hidden)return '••••';
   const a=Math.abs(n)/100;
   const short=mode==='cell'||mode==='tiny';
@@ -43,7 +45,7 @@ function cash(n,mode='normal'){
     const k=a>=1e9?1e9:a>=1e6?1e6:1e3;
     str=ru(a/k,a/k<10&&a%k?1:0)+(k===1e3?'k':k===1e6?'M':'B');
   }
-  return (mode==='plain'&&n>=0?'':sign(n))+(mode==='tiny'?'':curr())+str;
+  return (mode==='plain'&&n>=0?'':sign(n))+(mode==='tiny'?'':Model.currencies[currency])+str;
 }
 const pct=n=>sign(n)+ru(n,Math.abs(n)%1?1:0)+'%';
 const cap=s=>s.slice(0,1).toUpperCase()+s.slice(1);

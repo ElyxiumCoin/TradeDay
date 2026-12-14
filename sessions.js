@@ -37,7 +37,8 @@ function quickActions(){
     ['add:'+(date>today()?today():date),'chart','Закрытая сделка','Записать результат и комиссию'],
     ['position:'+(date>today()?today():date),'position','Открытая позиция','Сохранить вход и объём'],
     ['event:'+date,'calendar','Событие','Добавить в календарь'],
-    ['editPlan:'+date,'tasks','План дня','Задачи, лимиты и итоги']
+    ['editPlan:'+date,'tasks','План дня','Задачи, лимиты и итоги'],
+    ['importTrades','importFile','Импорт CSV','Загрузить несколько сделок']
   ];
   modal('Новая запись',`<p class="quick-account">Личный счёт · ${esc(own.name)} · ${own.currency}</p>
     <div class="quick-menu">${actions.map(([go,ico,label,description])=>`<button data-go="${go}"><i>${icon(ico,22)}</i>

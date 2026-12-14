@@ -199,7 +199,7 @@ function summary(trades,st){
   const funded=data.capital>0||data.flows.some(f=>f.type==='deposit'&&f.date<start);
   const percent=funded&&!flows&&base>0&&st.n&&!hidden?`<span class="badge ${cls(st.pnl)}" title="Результат относительно баланса на начало периода">${st.pnl?icon(st.pnl>0?'up':'loss',15):''}${ru(100*st.pnl/base,2)}%</span>`:'';
   return `<section class="panel summary">
-    <div class="sumtop"><div class="kicker">Итог за ${weekly?'неделю':yearly?'год':'месяц'} ${action('hide',hidden?'off':'eye',hidden?'Показать суммы':'Скрыть суммы','peek',17)}</div>
+    <div class="sumtop"><div class="kicker">Итог за ${weekly?'неделю':yearly?'год':'месяц'} ${action('hide',hidden?'off':'eye',hidden?'Показать суммы':'Скрыть суммы','peek',17)}${st.n?action('report','share','Карточка итогов','report-icon',17):''}</div>
     <div class="value ${Math.abs(st.pnl)>9999999?'longval':''}">${cash(st.pnl,'full')}${percent}</div></div>
     ${chart(trades,st)}
     <div class="metrics"><div><small>Сделки</small><b>${st.n}</b></div><div><small>Винрейт</small><b>${st.n?ru(st.rate,1)+'%':'—'}</b></div>
@@ -253,6 +253,7 @@ function analysis(trades,st){
     <div><div class="kicker">Накопленный результат ${action('hide',hidden?'off':'eye','Скрыть или показать суммы','peek',17)}</div><div class="value">${cash(st.pnl,'full')}</div>
     ${chart(trades,st,true)}<small>По порядку закрытия сделок, после комиссий</small></div>
     <div class="stats">${pairs.map(([label,val])=>`<div><small>${label}</small><strong>${val}</strong></div>`).join('')}</div></div></section>
+    ${periodComparison()}
     ${disciplineReport(trades)}
     ${breakdown(trades,st)}
     ${comparePerformance(trades)}
@@ -283,7 +284,9 @@ function render(top=false){
   header();syncControls();
   const list=entries(),trades=list.filter(t=>t.type==='trade'),st=stats(trades);
   const title={calendar:'Календарь трейдера',book:'Журнал',chart:'Аналитика',wallet:'Мой счёт'}[page];
-  $('#app').innerHTML=`<div class="heading ${page}"><h1>${title}</h1><button class="primary add" data-go="${page==='wallet'?'position':'quick'}">${icon('plus',21)}${page==='wallet'?'Записать позицию':'Новая запись'}</button></div>
+  const tool=page==='chart'&&st.n?`<button class="section-tool" data-go="report">${icon('share',17)}Итоги</button>`:
+    page==='book'?`<button class="section-tool" data-go="importTrades">${icon('importFile',17)}Импорт CSV</button>`:'';
+  $('#app').innerHTML=`<div class="heading ${page}"><h1>${title}</h1>${tool}<button class="primary add" data-go="${page==='wallet'?'position':'quick'}">${icon('plus',21)}${page==='wallet'?'Записать позицию':'Новая запись'}</button></div>
     ${blocked?'<p class="error">Не удалось прочитать журнал. Откройте настройки, чтобы сохранить исходный файл.</p>':''}
     ${page==='calendar'?`<div class="overview">${yearly?yearCalendar(list):calendar(list,st)}${summary(trades,st)}${latest(trades,list)}</div>${extras(list)}`:page==='book'?journal(list):page==='wallet'?portfolioPage():analysis(trades,st)}`;
   connectChart(trades,st);
@@ -326,7 +329,7 @@ function daySheet(day){
   modal(cap(dateText(day,{weekday:'short',day:'numeric',month:'long'})),`
     <div class="day-step">${action('day:'+Model.addDays(day,-1),'prev','Предыдущий день')}
       <b>${day.split('-').reverse().join('.')}</b>${action('day:'+Model.addDays(day,1),'next','Следующий день')}</div>
-    ${trades.length?`<div class="daily"><span>${tradeCount(st.n)}</span><b class="${cls(st.pnl)}">${cash(st.pnl,'full')}</b></div>`:''}
+    ${trades.length?`<div class="daily daily-report"><span>${tradeCount(st.n)}</span><b class="${cls(st.pnl)}">${cash(st.pnl,'full')}</b>${action('report:'+day,'share','Итоги дня','report-icon',18)}</div>`:''}
     ${dayPlanPanel(day)}
     ${events.length?`<h3>События</h3>${events.map(t=>row(t,false)).join('')}`:''}
     ${trades.length?`<h3>Сделки</h3>${trades.map(t=>row(t,false)).join('')}`:''}
@@ -466,10 +469,11 @@ function settings(){
     <div class="actions"><button data-go="backup">${icon('export')}Сохранить все счета (.json)</button>
     <button data-go="restore">${icon('file')}Загрузить копию</button>
     ${client.launched?'<button data-go="paste">Восстановить из текста</button>':''}
+    <button data-go="importTrades">${icon('importFile')}Импортировать сделки (.csv)</button>
     <button data-go="csv">${icon('book')}Выгрузить сделки (.csv)</button></div>
     ${client.can('8.0')?`<h3>Telegram</h3><div class="actions"><button data-go="fullscreen">${icon('calendar')}${client.fullscreen()?'Выйти из полноэкранного режима':'На весь экран'}</button></div>`:''}
     ${!client.launched?'<h3>На iPhone</h3><p class="hint">В Safari выберите «Поделиться» → «На экран Домой». Установите приложение перед вводом данных или перенесите их через копию.</p>':''}
-    <small>TradeDay · 4.0${client.launched?' · Telegram':''}</small>`);
+    <small>TradeDay · 5.0${client.launched?' · Telegram':''}</small>`);
   $('#prefs').onsubmit=async e=>{
     e.preventDefault();const f=e.target.elements,capital=cents(f.capital.value||'0');
     if(!Number.isFinite(capital))return showError('Укажите положительную сумму с точностью до сотых или оставьте поле пустым.');
@@ -540,6 +544,9 @@ document.addEventListener('click',async e=>{
       case 'prev':case 'next':jump(go==='prev'?-1:1);break;
       case 'period':weekly=id==='week';yearly=id==='year';saveView();client.haptic('select');render();break;
       case 'goal':editGoal();break;
+      case 'report':openReport(id);break;
+      case 'previousReport':jump(-1);window.scrollTo(0,0);break;
+      case 'importTrades':importTrades();break;
       case 'today':if(example)setMode(false);switchMonth(monthOf(today()));selected=today();render();break;
       case 'months':pickMonth();break;
       case 'pick':case 'drill':if(yearly){yearly=false;saveView()}switchMonth(id);window.scrollTo(0,0);break;

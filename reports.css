@@ -1,0 +1,100 @@
+/* App mark and quick actions */
+.brand{gap:9px;letter-spacing:-.055em}
+.brand img{display:block;border-radius:13px;border:1px solid #9de35338;flex:none}
+.brand-day{color:var(--lime)}
+.daylight .brand img{border-color:transparent}
+.heading .section-tool{margin-left:auto;margin-right:12px;min-height:45px;background:var(--inner);border:1px solid var(--line);padding:0 16px;border-radius:13px;font-size:.94rem;font-weight:550}
+.section-tool svg,.report-icon,.post-theme svg{color:var(--lime)}
+.report-icon{width:30px;height:30px;border-radius:9px;background:var(--accent-soft);flex-shrink:0}
+.summary .kicker{gap:6px}
+.daily-report{gap:8px;padding:12px}
+.daily-report b{margin-left:auto;overflow-wrap:anywhere;text-align:right}
+.daily-report .report-icon{height:36px;width:36px}
+.quick-menu button:nth-child(5) i{background:color-mix(in srgb,var(--amber) 12%,var(--card));color:var(--amber)}
+/* Comparison */
+.period-comparison{margin-top:var(--gap)}
+.compare-keys,.compare-keys span,.delta-box,.post-options,.post-theme{display:flex;align-items:center}
+.compare-keys{flex-wrap:wrap;gap:8px 22px;font-size:.86rem;color:var(--dim);margin:10px 0 16px}
+.compare-keys span{gap:7px}
+.period-table i,.compare-keys i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--lime)}
+.period-table i{margin-right:6px}
+.period-table th:last-child i,.compare-keys span:last-child i{background:var(--sky)}
+.delta-box{border:1px solid var(--line);border-radius:14px;background:var(--inner);padding:15px;gap:10px;justify-content:space-between;margin-bottom:8px}
+.delta-box strong{font-size:1.2rem;text-align:right;overflow-wrap:anywhere}
+.period-table{width:100%;text-align:right;table-layout:fixed;border-collapse:collapse;font-size:.98rem}
+.period-table :is(td,th){overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding:13px 0 13px 6px;font-weight:500}
+.period-table th{color:var(--muted);font-weight:400;font-size:.9rem}
+.period-table th:first-child{text-align:left;padding-left:0;width:32%}
+.period-table tbody tr:last-child>*{border:none;padding-bottom:2px}
+/* Report preview */
+.sheetbody .post-options{justify-content:space-between;gap:6px;flex-wrap:wrap;margin:4px 0 13px}
+.sheetbody .post-options label,.post-theme{font-size:.89rem;margin:0;gap:7px}
+.post-options label{cursor:pointer}
+.post-theme{border:1px solid var(--line);background:var(--inner);padding:8px 11px;border-radius:11px;min-height:38px}
+.post-preview{display:flex;justify-content:center;width:100%;background:var(--bg);border-radius:18px;overflow:hidden}
+.post-preview img{display:block;width:100%;height:auto;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
+#postLoading{padding:22px 12px;color:var(--muted)}
+.post-actions{margin-top:14px;gap:10px}
+.post-actions #sendPost{flex:1.55}
+.post-actions button{padding:0 6px}
+.sheetbody textarea[hidden],.sheetbody input[type=file][hidden],.sheetbody .post-preview img[hidden]{display:none}
+.sheetbody #postText{font-size:.95rem}
+/* CSV review */
+.transfer-buttons{margin-top:0;gap:8px}
+.transfer-buttons button{padding-inline:5px}
+.csv-help{margin-top:16px;background:var(--inner);border-radius:13px;padding:13px;font-size:.89rem}
+.csv-help summary{cursor:pointer;font-weight:550}
+.csv-help p{margin:9px 0 0;color:var(--muted)}
+.sheetbody #csvText{font:1rem ui-monospace,monospace;line-height:1.45;overflow-wrap:anywhere}
+.check-grid{margin:16px 0 12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.check-grid>div{background:var(--inner);border-radius:13px;padding:12px}
+.check-grid small{font-size:.81rem}
+.check-grid strong{display:block;margin-top:6px;font-size:1.16rem}
+#importRecap .daily{margin-top:15px;gap:6px;overflow-wrap:anywhere}
+.import-list{max-height:29vh;overflow:auto;overscroll-behavior:contain}
+.import-list span{overflow-wrap:anywhere;min-width:0}
+.import-list .pair{font-size:.89rem;padding:10px 0}
+.import-list small{font-size:.79rem;margin-top:4px}
+@media(max-width:800px){
+ .brand img{height:36px;width:36px;border-radius:11px}
+ .heading .section-tool{margin-right:0;font-size:.87rem;padding-inline:12px;min-height:37px;border-radius:11px}
+ .summary .kicker{gap:5px}
+ .summary .report-icon,.telegram .summary .report-icon{height:26px;width:29px}
+ .period-table th{font-size:.82rem}
+ .period-table td{font-size:.89rem}
+ .compare-keys{font-size:.8rem;gap:6px 14px}
+ .delta-box{padding:12px}
+ .delta-box strong{font-size:1rem}
+ .delta-box small{font-size:.85rem}
+}
+@media(max-width:410px){
+ .brand{font-size:1.28rem;gap:6px}
+ .brand img{height:34px;width:34px}
+ .toptools .mode .username{max-width:20vw}
+ .period-table th{font-size:.77rem;letter-spacing:-.02em}
+ .period-table th:first-child{width:30%}
+ .period-table i{height:6px;width:6px;margin-right:3px}
+ .period-table td{font-size:.83rem}
+ .sheetbody .post-options label,.post-theme{font-size:.82rem}
+ .post-actions button,.transfer-buttons button{font-size:.86rem}
+}
+@media(max-width:360px){
+ .brand{font-size:1.14rem;gap:4px}
+ .brand img{height:31px;width:31px;border-radius:9px}
+ .toptools .mode .username{max-width:19vw}
+ .summary .kicker{gap:2px;font-size:.78rem}
+ .summary .report-icon{width:24px}
+ .period-table i{display:none}
+ .period-comparison .sectionhead h2{font-size:1rem}
+ .period-comparison .sectionhead .link{font-size:.8rem}
+ .post-theme{padding:5px}
+ .post-actions button{font-size:.82rem;gap:4px}
+}
+
+
+@media(hover:hover){
+ .daylight nav button:hover,.daylight .peek:hover,.daylight .monthname:hover{color:var(--lime)}
+ .daylight .chips button:not(.on):hover,.daylight .monthgrid button:not(.on):hover{background:var(--hover);color:var(--ink)}
+ .daylight .quickadd:hover{background:#08624a}
+}
+

@@ -11,18 +11,24 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TradeDay">
 <meta name="description" content="Личный календарь трейдера. Ведите несколько счетов, записывайте позиции и сделки, сравнивайте результаты за неделю, месяц и год.">
-<link rel="manifest" href="./app.webmanifest">
-<link rel="apple-touch-icon" href="./icon180.png">
-<link rel="icon" type="image/png" href="./icon192.png">
-<link rel="stylesheet" href="./style.css?v=4.0.0">
-<link rel="stylesheet" href="./portfolio.css?v=4.0.0">
-<link rel="stylesheet" href="./sessions.css?v=4.0.0">
+<link rel="manifest" href="./app.webmanifest?v=5.0.0">
+<link rel="apple-touch-icon" href="./icon180.png?v=5.0.0">
+<link rel="icon" type="image/png" href="./icon192.png?v=5.0.0">
+<link rel="stylesheet" href="./style.css?v=5.0.0">
+<link rel="stylesheet" href="./portfolio.css?v=5.0.0">
+<link rel="stylesheet" href="./sessions.css?v=5.0.0">
+<link rel="stylesheet" href="./reports.css?v=5.0.0">
+<meta property="og:title" content="TradeDay · Календарь трейдера">
+<meta property="og:description" content="Журнал сделок, планы на день и отчёты по результатам торговли.">
+<meta property="og:image" content="https://elyxiumcoin.github.io/TradeDay/avatar.jpg">
+<meta property="og:image:width" content="1254">
+<meta property="og:image:height" content="1254">
 <title>TradeDay · Календарь трейдера</title>
 </head>
 <body>
 <header><div class="wrap top">
 <button class="brand" data-go="calendar" aria-label="TradeDay, календарь">
-<svg viewBox="0 0 42 38" width="39" height="36" aria-hidden="true"><g fill="currentColor" transform="skewX(-16)"><rect x="10" y="19" width="8" height="16" rx="2.1"/><rect x="21" y="10" width="8" height="25" rx="2.1"/><rect x="32" y="2" width="8" height="33" rx="2.1"/></g></svg>TradeDay</button>
+<img src="./icon180.png?v=5.0.0" alt="" width="42" height="42"><span>Trade<span class="brand-day">Day</span></span></button>
 <nav id="mainnav" aria-label="Разделы"></nav>
 <div class="toptools" id="toptools"></div></div></header>
 <main class="wrap" id="app"><div class="startup" role="status">Открываем календарь…</div></main>
@@ -31,11 +37,15 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" hidden id="restore" accept=".json,application/json">
 <noscript>Для работы календаря нужен JavaScript.</noscript>
-<script defer src="./model.js?v=4.0.0"></script>
-<script defer src="./telegram.js?v=4.0.0"></script>
-<script defer src="./ledger.js?v=4.0.0"></script>
-<script defer src="./ui.js?v=4.0.0"></script>
-<script defer src="./portfolio.js?v=4.0.0"></script>
-<script defer src="./sessions.js?v=4.0.0"></script>
-<script defer src="./app.js?v=4.0.0"></script>
+<script defer src="./model.js?v=5.0.0"></script>
+<script defer src="./telegram.js?v=5.0.0"></script>
+<script defer src="./ledger.js?v=5.0.0"></script>
+<script defer src="./ui.js?v=5.0.0"></script>
+<script defer src="./portfolio.js?v=5.0.0"></script>
+<script defer src="./sessions.js?v=5.0.0"></script>
+<script defer src="./exchange.js?v=5.0.0"></script>
+<script defer src="./report.js?v=5.0.0"></script>
+<script defer src="./cards.js?v=5.0.0"></script>
+<script defer src="./transfer.js?v=5.0.0"></script>
+<script defer src="./app.js?v=5.0.0"></script>
 </body></html>
