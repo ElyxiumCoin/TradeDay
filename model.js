@@ -95,6 +95,10 @@ const Model = (() => {
           if(typeof t.opened!=='string'||!validDate(t.opened.slice(0,10))||!/^.{10}T([01]\d|2[0-3]):[0-5]\d$/.test(t.opened)||t.opened>date+'T'+time)fail();
           row.opened=t.opened;
         }
+        if(t.positionId!==undefined){
+          if(!t.opened||typeof t.positionId!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(t.positionId))fail();
+          row.positionId=t.positionId;
+        }
         if(t.entryFee!==undefined){
           if(!t.opened||!validAmount(t.entryFee)||t.entryFee<0||t.entryFee>fee)fail();
           row.entryFee=t.entryFee;

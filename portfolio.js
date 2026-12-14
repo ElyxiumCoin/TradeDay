@@ -61,43 +61,22 @@ async function chooseAccount(id){
   if(id!==wallet.active)await saveWallet({...wallet,active:id});
   setMode(false);
 }
-function accountSummary(){
-  const data=db(), s=Ledger.capital(data);
-  return `<section class="panel balance-panel">
-    <div class="balance-label"><button data-go="mode">${esc(data.name)} ${icon('down',16)}</button>
-    ${action('hide',hidden?'off':'eye','Скрыть или показать суммы','peek',19)}</div>
-    <div class="account-balance">${moneyLabel(s.total,data.currency)}</div>
-    <p class="balance-caption">Баланс по закрытым сделкам · ${data.currency}</p>
-    <div class="fund-buttons">
-      <button data-go="fund:deposit">${icon('plus',18)}Пополнение</button>
-      <button data-go="fund:withdraw">${icon('minus',18)}Вывод</button>
-    </div>
-    ${example?'<p class="balance-note">Демо-счёт. Операцию можно записать только на личном счёте.</p>':''}
-    <div class="balance-lines">
-      ${[['Стартовый капитал',data.capital],['Пополнения',s.credits],['Выводы',-s.debits],['Результат сделок',s.pnl]].map(([title,v])=>`<div><small>${title}</small><strong class="${title==='Результат сделок'?cls(v):''}">${title==='Результат сделок'?cash(v):cash(v,'plain')}</strong></div>`).join('')}
-    </div></section>`;
-}
-function flowList(){
-  const data=db(),rows=[...data.flows].sort(sort).reverse();
-  return `<section class="panel funds"><div class="sectionhead"><h2>Движение средств</h2>${action('fund:deposit','plus','Записать операцию')}</div>
-   ${rows.map(t=>`<button class="entry" data-go="flow:${t.id}"><span class="coin flow-icon ${t.type}">${icon(t.type==='deposit'?'plus':'minus',20)}</span>
-    <span class="entrycopy"><strong>${t.type==='deposit'?'Пополнение':'Вывод'}${t.note?' · '+esc(t.note):''}</strong><small>${t.date.split('-').reverse().join('.')} · ${t.time}</small></span><b>${cash(Ledger.delta(t))}</b></button>`).join('')||'<p class="hint">Здесь появится история пополнений и выводов. Они меняют баланс и не входят в прибыль по сделкам.</p>'}
-   </section>`;
-}
 function positionsList(compact=false){
   const rows=[...db().positions].sort(sort).reverse();
+  const parts=new Map();
+  for(const t of db().entries)if(t.positionId)parts.set(t.positionId,(parts.get(t.positionId)||0)+1);
   return `<section class="panel positions"><div class="sectionhead"><h2>Открытые позиции <span class="tiny-count">${rows.length}</span></h2>
     ${compact&&rows.length?`<button class="link" data-go="wallet">Все ${icon('next',16)}</button>`:action('position','plus','Записать открытую позицию')}</div>
     ${rows.length?rows.slice(0,compact?3:rows.length).map(t=>`<button class="entry" data-go="inspect:${t.id}">${coin(t)}
       <span class="entrycopy"><strong>${esc(t.symbol)}</strong>
-      <small>${dateText(t.date)} · ${hidden?'••••':esc(t.quantity)} шт.</small></span>
+      <small>${dateText(t.date)} · ${hidden?'••••':esc(t.quantity)} шт.${parts.has(t.id)?' · Выходов '+parts.get(t.id):''}</small></span>
       <span class="pos-side ${t.side}">${direction(t)}</span>${icon('next',16)}</button>`).join(''):
       `<p class="hint">Укажите цену входа и количество. После закрытия результат появится в календаре.</p>
       <button class="light full" data-go="position">${icon('plus',18)}Записать позицию</button>`}
     </section>`;
 }
-function portfolioPage(){
-  return `<div class="portfolio-grid">${accountSummary()}${positionsList()}${flowList()}
+function portfolioPage(series){
+  return `<div class="portfolio-grid">${balanceDashboard(series)}${positionsList()}${activityCard(series)}
     <section class="panel account-links"><h2>Управление</h2>
     <button data-go="mode">${icon('wallet')}Мои счета${icon('next',18)}</button>
     <button data-go="settings">${icon('gear')}Настройки и копии${icon('next',18)}</button>
@@ -122,7 +101,7 @@ function flowForm(type,id){
     try{
       await persist({...own,flows});
       if(example){example=false;month=monthOf(today());selected='';saveView()}
-      closeSheet();render();toast('Баланс обновлён');
+      balanceFocus='';closeSheet();render();toast('Баланс обновлён');
     }catch(err){showError(err.message)}
   };
 }
@@ -164,6 +143,7 @@ function positionDetail(id){
     <div class="pair"><span>Комиссия за вход</span><b>${cash(p.fee,'plain')}</b></div>
     ${p.strategy?`<div class="pair"><span>Стратегия</span><b>${esc(p.strategy)}</b></div>`:''}
     ${p.note?`<p class="note">${esc(p.note)}</p>`:''}
+    ${positionLink(id)}
     <form data-journal id="exit-form" autocomplete="off">
     <div class="size-split">
       ${input('Закрыть, шт.','quantity',hidden?'':p.quantity,'required inputmode="decimal" maxlength="24" placeholder="Количество"')}
@@ -174,6 +154,7 @@ function positionDetail(id){
     <div class="total"><span>Результат после комиссий</span><b id="estimate">—</b></div>
     ${example?'<p class="notice">Пример для расчёта. Закрывать можно только свои позиции.</p>':`
       ${dateFields()}
+      <p class="calc-hint" id="heldFor"></p>
       <p class="hint">Каждый выход создаёт сделку. Комиссия за вход делится пропорционально объёму, остаток позиции сохраняется. На бирже ничего не изменится.</p>
       <button class="primary full">Записать закрытие</button>
       <div class="buttons">${action('removePosition:'+p.id,'trash','Удалить позицию','light danger')}<button type="button" class="light" data-go="editPosition:${p.id}">Изменить вход</button></div>`}
@@ -199,6 +180,10 @@ function positionDetail(id){
     }
     $('#error').textContent='';
     const hint=$('#remaining');
+    if(!example){
+      const minutes=PerformanceBook.minutes(PerformanceBook.stamp(p),fields.date.value+'T'+fields.time.value);
+      $('#heldFor').textContent=minutes===null?'Выход не может быть раньше входа.':'В сделке · '+PerformanceBook.durationText(minutes);
+    }
     let result=NaN;
     try{
       const split=Ledger.splitExit(p,quantity);
@@ -218,7 +203,7 @@ function positionDetail(id){
     try{
       const before=own;
       const next=Ledger.closePosition(own,id,{...v,fee:cents(v.fee||'0')});
-      await persist(next);closeSheet();month=monthOf(v.date);selected=v.date;page='calendar';render(true);
+      await persist(next);closeSheet();month=monthOf(v.date);selected=v.date;page='calendar';scheduleOpen=false;saveView();render(true);
       const partial=next.positions.some(x=>x.id===id);
       const row=sessionFor(v.date);
       toast((partial?'Закрыто частично':'Позиция закрыта')+' · '+cash(net(next.entries.at(-1)),'full')+(row?.reached?' · '+sessionLabel(row):''),before);
@@ -240,16 +225,17 @@ async function removeRecord(id,kind){
 function yearCalendar(list){
   const months=Ledger.yearRows(list.filter(e=>e.type==='trade'),month.slice(0,4));
   const events=new Set(list.filter(e=>e.type==='event').map(e=>monthOf(e.date)));
-  const peak=Math.max(...months.map(x=>Math.abs(x.stats.pnl)),1);
-  const activity=Reflections.calendar(list,true);
+  const balances=calendarMetric==='balance';
+  const activity=balances?PerformanceBook.balanceCalendar(db(),interval(),true):Reflections.calendar(list,true);
+  const peak=balances?Math.max(1,...Array.from(activity.values(),c=>Math.abs(c.change))):Math.max(...months.map(x=>Math.abs(x.stats.pnl)),1);
   const cards=months.map(({key,stats:s})=>{
     const cell=activity.get(key);
-    const opacity=calendarMetric==='win'&&cell?cell.won/cell.n:calendarMetric==='review'&&cell?cell.done/cell.n:hidden ? .5:Math.abs(s.pnl)/peak;
-    const value=!cell?'—':calendarMetric==='win'?Math.round(100*opacity)+'%':calendarMetric==='review'?Reflections.progressLabel(cell,999):cash(s.pnl,'cell');
+    const opacity=calendarMetric==='win'&&cell?cell.won/cell.n:calendarMetric==='review'&&cell?cell.done/cell.n:hidden ? .5:Math.abs(balances?cell?.change||0:s.pnl)/peak;
+    const value=!cell?'—':balances?compactBalance(cell.balance):calendarMetric==='win'?Math.round(100*opacity)+'%':calendarMetric==='review'?Reflections.progressLabel(cell,999):cash(s.pnl,'cell');
     return `<button class="year-month ${metricColor(cell,s.pnl)} ${key===month?'viewing':''}" data-go="drill:${key}" ${cell?`aria-label="${cap(dateText(key+'-01',{month:'long'}))}, ${tradeCount(s.n)}, ${metricLabel(cell,s.pnl)}"`:''} style="--power:${(.08+opacity*.17).toFixed(3)};--intensity:${metricIntensity(cell,s.pnl,peak)}%">
       <span>${cap(dateText(key+'-01',{month:'long'}))}${events.has(key)?'<i class="eventdot"></i>':''}</span>
-      <strong>${value}</strong><small>${tradeCount(s.n)}</small>
-      ${s.n&&(!hidden||calendarMetric!=='money')?`<span class="bar"><i style="width:${opacity*100}%"></i></span>`:''}</button>`;
+      <strong>${value}</strong><small>${balances&&cell?cash(cell.change,'cell'):tradeCount(s.n)}</small>
+      ${cell&&(!hidden||(!balances&&calendarMetric!=='money'))?`<span class="bar"><i style="width:${opacity*100}%"></i></span>`:''}</button>`;
   }).join('');
   return `<section class="panel calendar annual">${monthBar()}<div class="year-grid">${cards}</div>
     ${metricBar(false)}</section>`;
@@ -291,6 +277,7 @@ function journalSubset(t){
   if(!subset)return true;
   if(t.type!=='trade')return false;
   if(isReviewFilter())return Reflections.match(t,subset.kind,subset.value);
+  if(subset.kind==='duration')return PerformanceBook.bucket(t)===subset.value;
   if(subset.kind==='slot')return Planner.matchesSlot(t,subset.value);
   if(subset.kind==='weekday')return (local(t.date).getDay()+6)%7===Number(subset.value);
   return (t[subset.kind]||'')===subset.value;

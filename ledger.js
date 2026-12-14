@@ -137,7 +137,7 @@ const Ledger = ((M)=>{
     if(!p)throw Error('Открытая позиция не найдена.');
     if(!M.validDate(end.date)||end.date+end.time<p.date+p.time)throw Error('Закрытие не может быть раньше открытия.');
     const {quantity,remaining,entryFee,gross,fee}=previewClose(p,end);
-    const trade={id:remaining==='0'?id:uniqueId(),type:'trade',date:end.date,time:end.time,side:p.side,symbol:p.symbol,fee,entryFee,
+    const trade={id:remaining==='0'?id:uniqueId(),positionId:id,type:'trade',date:end.date,time:end.time,side:p.side,symbol:p.symbol,fee,entryFee,
       gross,prices:{entry:p.entry,exit:end.exit,quantity},opened:p.date+'T'+p.time,
       note:p.note,...(p.strategy?{strategy:p.strategy}:{})};
     const positions=remaining==='0'?db.positions.filter(x=>x.id!==id):
@@ -179,8 +179,18 @@ const Ledger = ((M)=>{
       const lesson=grade==='kept'?'Сверил условия перед входом.':'Перед входом ещё раз сверить запись с планом дня.';
       return {reflection:{grade,mood,errors,lesson},...(i%5===0?{favorite:true}:{})};
     };
+    const exits=db.entries.filter(t=>t.type==='trade'&&t.symbol==='BTC/USDT'&&t.side==='long').slice(-2);
+    const withTiming=(t,i)=>{
+      if(exits.some(x=>x.id===t.id)){
+        return {...t,opened:exits[0].date+'T08:00',positionId:exits.at(-1).id,
+          strategy:'Пробой',entryFee:50,prices:{entry:'65000',exit:((6500000+t.gross*10)/100).toFixed(2),quantity:'0.1'}};
+      }
+      if(t.type!=='trade'||i%8===0)return t;
+      const length=[5,12,35,85,205,340,1620,11400,45,20,180][i%11];
+      return {...t,opened:new Date(Date.parse(t.date+'T'+t.time+':00Z')-length*60000).toISOString().slice(0,16)};
+    };
     return {...defaultAccount('demo','Демо'),...db,
-      entries:db.entries.map((t,i)=>t.type==='trade'?{...t,...sampleReview(i),strategy:['Пробой','По тренду','Откат','Пробой','Диапазон'][i%5]}:t).concat(earlier),
+      entries:db.entries.map((t,i)=>t.type==='trade'?{...t,...sampleReview(i),strategy:['Пробой','По тренду','Откат','Пробой','Диапазон'][i%5]}:t).concat(earlier).map(withTiming),
       plans:[2,7,14,16,21,24,28,M.grid(month).len].map((day,i)=>({
         date:month+'-'+M.pad(day),focus:['Разобрать сделки по BTC и ETH','Проверить уровни на графике','Следить за исполнением плана'][i%3],
         maxLoss:15000,maxTrades:i===7?4:3,

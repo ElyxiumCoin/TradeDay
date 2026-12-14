@@ -1,15 +1,27 @@
 'use strict';
-// Calendar modes share the same trade population, independently of the report view.
+// Only the balance view includes deposits and withdrawals.
 let calendarMetric='money',reviewGroup='mistake';
 const reviewLabels=Reflections.dictionaries;
 const isReviewFilter=()=>!!subset&&Object.hasOwn(reviewLabels,subset.kind);
 
+function compactBalance(v,tiny=false){
+  if(hidden)return '••••';
+  const amount=Math.abs(v)/100;
+  const [scale,unit]=amount>=1e12?[1e12,'T']:amount>=1e9?[1e9,'B']:amount>=1e6?[1e6,'M']:amount>=1e3?[1e3,'k']:[1,''];
+  const places=unit?(amount/scale<100&&amount%scale?1:0):amount<10&&amount%1?2:0;
+  return (v<0?'−':'')+(tiny?'':curr())+ru(amount/scale,places)+unit;
+}
 function calendarDisplay(s,money,small){
-  if(calendarMetric==='money')return `<span class="dval"><span>${money}</span><span>${small}</span></span>`;
+  if(calendarMetric==='balance'){
+    money=compactBalance(s.balance);
+    small=compactBalance(s.balance,true);
+  }
+  if(calendarMetric==='money'||calendarMetric==='balance')return `<span class="dval"><span>${money}</span><span>${small}</span></span>`;
   return `<span class="cell-detail">${calendarMetric==='win'?Math.round(100*s.won/s.n)+'%':Reflections.progressLabel(s,99)}</span>`;
 }
 function metricColor(s,pnl){
   if(!s)return '';
+  if(calendarMetric==='balance')return cls(s.change);
   if(calendarMetric==='money')return cls(pnl);
   if(calendarMetric==='win')return 'win-cell';
   return s.done===s.n?'complete-cell':s.done?'partial-cell':'pending-cell';
@@ -18,21 +30,23 @@ function metricIntensity(s,pnl,peak){
   if(!s)return 0;
   if(calendarMetric==='win')return 8+Math.round(29*s.won/s.n);
   if(calendarMetric==='review')return 12+Math.round(15*s.done/s.n);
-  return hidden?16:10+Math.round(17*Math.abs(pnl)/peak);
+  return hidden?16:10+Math.round(17*Math.abs(calendarMetric==='balance'?s.change:pnl)/peak);
 }
 function metricLabel(s,pnl){
   if(calendarMetric==='win')return 'винрейт '+ru(100*s.won/s.n,1)+'%';
   if(calendarMetric==='review')return 'разобрано '+s.done+' из '+s.n;
+  if(calendarMetric==='balance')return 'баланс '+cash(s.balance,'plain')+', изменение '+cash(s.change);
   return cash(pnl);
 }
 function metricBar(hasPlans){
-  const choices=[['money','Итог'],['win','Винрейт'],['review','Разбор']];
+  const choices=[['money','Итог'],['balance','Баланс'],['win','Винрейт'],['review','Разбор']];
   const labels=calendarMetric==='review'?'<span><i></i>Готово</span><span><i></i>В работе</span><span><i></i>Без разбора</span>':
+    calendarMetric==='balance'?'<span><i></i>Рост</span><span><i></i>Снижение</span><span class="balance-key">С учётом переводов</span>':
     calendarMetric==='win'?'<span class="win-key"><i></i>Доля прибыльных сделок</span>':
     '<span><i></i>Прибыль</span><span><i></i>Убыток</span>';
   return `<div class="calendar-options">${viewSwitch('metric',choices,calendarMetric,'Показатель в календаре')}
     <div class="legend key-${calendarMetric}">${labels}
-    ${calendarMetric==='review'?'':`<span><i class="eventdot"></i>Событие</span>`}
+    ${calendarMetric==='review'||calendarMetric==='balance'?'':`<span><i class="eventdot"></i>Событие</span>`}
     ${hasPlans&&calendarMetric==='money'?'<button class="plan-key" data-go="plans"><i></i>Планы</button>':''}</div></div>`;
 }
 function starToggle(t){

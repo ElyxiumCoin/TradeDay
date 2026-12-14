@@ -17,7 +17,7 @@ function useWallet(next){
   wallet=next;own=Ledger.current(wallet);
 }
 scheduleOpen=prefs.schedule===true;
-if(['money','win','review'].includes(prefs.metric))calendarMetric=prefs.metric;
+if(['money','win','review','balance'].includes(prefs.metric))calendarMetric=prefs.metric;
 let compactSummary=typeof prefs.compact==='boolean'?prefs.compact:null;
 const isCompact=()=>compactSummary??(scheduleOpen||window.matchMedia('(max-width:540px) and (max-height:730px)').matches);
 let example=false,hidden=!!prefs.hide,loaded=false,busy=false,dirty=false,
@@ -111,6 +111,7 @@ async function saveWallet(next){
 }
 function setMode(d){
   resetDesk();
+  activityLimit=15;activityMode='period';timeMode='clock';balanceMode='balance';balanceFocus='';
   hideToast();
   example=d;subset=null;saveView();month=example?demo.month:monthOf(today());selected='';filter='all';query='';page='calendar';closeSheet();render(true);
 }
@@ -144,31 +145,39 @@ function calendar(list,st){
     const info=map.get(t.date);
     if(t.type==='event')info.event=true;else info.count++;
   }
-  const topDay=Math.max(1,...Array.from(st.days.values(),v=>Math.abs(v)));
-  const planned=Ledger.sessions(plansInView(),list),activity=Reflections.calendar(list);
+  const balances=calendarMetric==='balance';
+  const activity=balances?PerformanceBook.balanceCalendar(db(),interval()):Reflections.calendar(list);
+  const topDay=Math.max(1,...Array.from(balances?activity.values():st.days.values(),v=>Math.abs(balances?v.change:v)));
+  const planned=Ledger.sessions(plansInView(),list);
+  const accountDates=new Set([...db().flows,...db().positions].map(t=>t.date));
   const cells=dates.map(day=>{
     const session=planned.get(day),cell=activity.get(day);
-    const {count,event}=map.get(day)||{};
+    const {count=0,event}=map.get(day)||{};
     const v=st.days.get(day)||0,other=!weekly&&monthOf(day)!==month,
       active=selected?selected===day:day===(example?demo.month+'-'+pad(grid(demo.month).len):today());
-    const label=dateText(day,{day:'numeric',month:'long',year:'numeric'})+(count?', '+tradeCount(count)+', '+metricLabel(cell,v):'')+(event?', есть событие':'')+(session?', есть план дня':'');
-    return `<button class="day ${other?'outside':metricColor(cell,v)} ${active?'selected':''}" style="--intensity:${metricIntensity(cell,v,topDay)}%" data-go="day:${day}" aria-label="${label}" ${day===today()?'aria-current="date"':''}>
+    const hasActivity=!other&&accountDates.has(day);
+    const label=dateText(day,{day:'numeric',month:'long',year:'numeric'})+(cell?', '+tradeCount(count)+', '+metricLabel(cell,v):'')+(hasActivity?', есть записи счёта':'')+(event?', есть событие':'')+(session?', есть план дня':'');
+    return `<button class="day ${other?'outside':metricColor(cell,v)} ${active?'selected':''}" style="--intensity:${metricIntensity(cell,v,topDay)}%" data-go="${balances&&cell?'balanceDay':'day'}:${day}" aria-label="${label}" ${day===today()?'aria-current="date"':''}>
       <span class="number">${+day.slice(-2)}</span>${session?`<i class="plan-dot ${session.reached?'limit':''}"></i>`:''}${event?'<i class="eventdot"></i>':''}
-      ${count?`${calendarDisplay(cell,cash(v,'cell'),cash(v,'tiny'))}<span class="count">${tradeCount(count)}</span>`:''}</button>`;
+      ${cell?`${calendarDisplay(cell,cash(v,'cell'),cash(v,'tiny'))}<span class="count">${count?tradeCount(count):'Перевод'}</span>`:
+        hasActivity?`<span class="day-wallet">${icon('wallet',14)}</span>`:''}</button>`;
   }).join('');
   return `<section class="panel calendar ${weekly?'weekly':''}">${monthBar()}
     <div class="week">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>'<span>'+d+'</span>').join('')}</div>
     <div class="grid ${dates.length===42?'six-weeks':''}" style="--rows:${dates.length/7}">${cells}</div>
     ${metricBar(planned.size)}
-    ${weekly?weeklyAgenda(dates,list,st):''}</section>`;
+    ${weekly?weeklyAgenda(dates,list,st,balances?activity:null):''}</section>`;
 }
-function weeklyAgenda(dates,list,st){
+function weeklyAgenda(dates,list,st,balances){
   const peak=Math.max(1,...Array.from(st.days.values(),v=>Math.abs(v)));
   return `<div class="agenda"><h2>По дням</h2>${dates.map(day=>{
     const rows=list.filter(t=>t.date===day);
     const trades=rows.filter(t=>t.type==='trade');
     const events=rows.filter(t=>t.type==='event');
     const v=st.days.get(day)||0;
+    const account=balances?.get(day);
+    if(account)return `<button class="agenda-day" data-go="balanceDay:${day}"><span class="when">${cap(dateText(day,{weekday:'short',day:'numeric',month:'short'}))}</span>
+      <span class="agenda-info">За день · ${cash(account.change)}</span><b class="${cls(account.change)}">${cash(account.balance,'plain')}</b></button>`;
     const title=events.length?esc(events.map(e=>e.title).join(' · ')):trades.length?tradeCount(trades.length):'Нет записей';
     return `<button class="agenda-day" data-go="day:${day}" ${!validDate(day)?'disabled':''}>
       <span class="when">${cap(dateText(day,{weekday:'short',day:'numeric',month:'short'}))}</span>
@@ -207,7 +216,7 @@ function summary(trades,st){
   if(!example&&!data.entries.length&&!data.plans.length&&!data.positions.length&&!data.flows.length&&!blocked)return `<section class="panel summary starter">
     <div class="start-caption"><span class="kicker">Личный журнал · ${esc(data.currency)}</span>
       <h2>Первая запись</h2><p>Добавьте сделку или составьте план на день.</p></div>
-    <img src="./avatar.jpg?v=7.0.0" width="104" height="104" alt="">
+    <img src="./avatar.jpg?v=8.0.0" width="104" height="104" alt="">
     <div class="start-choices"><button class="primary" data-go="quick">${icon('plus',18)}Добавить</button>
       <button class="light" data-go="demo">${icon('demo',17)}Посмотреть демо</button></div>
     </section>`;
@@ -247,7 +256,7 @@ function journal(){
 function analysis(trades,st){
   const nav=`<section class="panel analytics">${monthBar()}${analysisTabs()}`;
   if(analysisPage==='reviews')return nav+'</section>'+reviewStats(trades);
-  if(analysisPage==='time')return nav+'</section>'+timeHeatmap(trades)+comparePerformance(trades,'week');
+  if(analysisPage==='time')return nav+'</section>'+timeAnalysis(trades);
   if(analysisPage==='plan')return nav+'</section>'+(disciplineReport(trades)||
     `<section class="panel discipline">${empty('Планов пока нет','Запишите задачи и лимиты на день, чтобы отслеживать выполнение.',example?'Мой календарь':'Создать план',example?'mine':'editPlan:'+focusDate())}</section>`);
   if(analysisPage==='strategy')return nav+'</section>'+breakdown(trades,st)+comparePerformance(trades,'strategies')+instrumentsPanel(trades);
@@ -292,13 +301,15 @@ function render(top=false){
   if(!loaded)return;
   header();syncControls();
   const list=entries(),trades=list.filter(t=>t.type==='trade'),st=stats(trades);
+  const series=page==='wallet'?getBalanceSeries():null;
   const title={calendar:'Календарь трейдера',book:'Журнал',chart:'Аналитика',wallet:'Мой счёт'}[page];
   const tool=page==='chart'&&st.n?`<button class="section-tool" data-go="report">${icon('share',17)}Итоги</button>`:
     page==='book'?`<button class="section-tool" data-go="importTrades">${icon('importFile',17)}Импорт CSV</button>`:'';
   $('#app').innerHTML=`<div class="heading ${page}"><h1>${title}</h1>${tool}<button class="primary add" data-go="${page==='wallet'?'position':'quick'}">${icon('plus',21)}${page==='wallet'?'Записать позицию':'Новая запись'}</button></div>
     ${blocked?'<p class="error">Не удалось прочитать журнал. Откройте настройки, чтобы сохранить исходный файл.</p>':''}
-    ${page==='calendar'?`<div class="overview ${scheduleOpen?'planning':''}">${scheduleOpen?scheduleView(list):yearly?yearCalendar(list):calendar(list,st)}${summary(trades,st)}${latest(trades,list)}</div>${extras(list)}`:page==='book'?journal():page==='wallet'?portfolioPage():analysis(trades,st)}`;
-  connectChart(trades,st);
+    ${page==='calendar'?`<div class="overview ${scheduleOpen?'planning':''}">${scheduleOpen?scheduleView(list):yearly?yearCalendar(list):calendar(list,st)}${summary(trades,st)}${latest(trades,list)}</div>${extras(list)}`:page==='book'?journal():page==='wallet'?portfolioPage(series):analysis(trades,st)}`;
+  if(series)connectBalancePlot(series);
+  else connectChart(trades,st);
   $('#app').classList.toggle('is-wallet',page==='wallet');
   if($('#search'))$('#search').oninput=e=>{query=e.target.value;historyLimit=60;$('#records').innerHTML=records()};
   if(top)window.scrollTo(0,0);
@@ -334,6 +345,7 @@ function pickMonth(year=+month.slice(0,4)){
 function daySheet(day){
   if(!validDate(day))return;
   month=monthOf(day);selected=day;render();
+  const accountDay=dayAccount(day);
   const list=entries().filter(t=>t.date===day),trades=list.filter(t=>t.type==='trade'),events=list.filter(t=>t.type==='event'),st=stats(trades);
   modal(cap(dateText(day,{weekday:'short',day:'numeric',month:'long'})),`
     <div class="day-step">${action('day:'+Model.addDays(day,-1),'prev','Предыдущий день')}
@@ -343,7 +355,8 @@ function daySheet(day){
     ${dayPlanPanel(day)}
     ${events.length?`<h3>События</h3>${events.map(t=>row(t,false)).join('')}`:''}
     ${trades.length?`<h3>Сделки</h3>${trades.map(t=>row(t,false)).join('')}`:''}
-    ${list.length||planOf(day)?'':'<p class="hint">На этот день пока нет записей.</p>'}
+    ${accountDay}
+    ${list.length||accountDay||planOf(day)?'':'<p class="hint">На этот день пока нет записей.</p>'}
     <div class="buttons"><button class="light" data-go="event:${day}">${icon('calendar',18)}Событие</button>${day<=today()?`<button class="primary" data-go="add:${day}">${icon('plus',19)}Сделка</button>`:''}</div>`);
 }
 function detail(id){
@@ -353,7 +366,8 @@ function detail(id){
   <div class="pair"><span>Дата и время</span><b>${t.date.split('-').reverse().join('.')} · ${t.time}</b></div>
   ${is?`<div class="pair"><span>Направление</span><b>${direction(t)}</b></div>
   ${t.strategy?`<div class="pair"><span>Стратегия</span><b>${esc(t.strategy)}</b></div>`:''}
-  ${t.opened?`<div class="pair"><span>Дата входа</span><b>${t.opened.slice(0,10).split('-').reverse().join('.')} · ${t.opened.slice(11)}</b></div>`:''}
+  ${t.opened?`<div class="pair"><span>Дата входа</span><b>${t.opened.slice(0,10).split('-').reverse().join('.')} · ${t.opened.slice(11)}</b></div>
+  <div class="pair"><span>В сделке</span><b>${durationFor(t)}</b></div>`:''}
   ${t.prices?`<div class="pair"><span>Вход</span><b>${hidden?'••••':esc(t.prices.entry)}</b></div>
   <div class="pair"><span>Выход</span><b>${hidden?'••••':esc(t.prices.exit)}</b></div>
   <div class="pair"><span>Количество</span><b>${hidden?'••••':esc(t.prices.quantity)}</b></div>`:''}
@@ -362,7 +376,7 @@ function detail(id){
   <div class="pair"><span>Комиссия за выход</span><b>${cash(t.fee-t.entryFee,'plain')}</b></div>`:`<div class="pair"><span>Комиссия</span><b>${cash(t.fee,'plain')}</b></div>`}
   <div class="pair"><span>Чистый результат</span><b class="${cls(net(t))}">${cash(net(t),'full')}</b></div>`:
   eventDetails(t)}
-  ${is?reviewSummary(t):''}
+  ${is?positionLink(t.positionId)+reviewSummary(t):''}
   ${t.note?`<p class="note">${esc(t.note)}</p>`:''}
   ${example?'<p class="hint">Пример записи. В личном журнале можно редактировать и удалять записи.</p><button class="primary full" data-go="mine">Открыть мой журнал</button>':
   `${!is?`<button class="light full" data-go="ics:${id}">${icon('calendar')}Сохранить в календарь (.ics)</button>${t.series?`<button class="light full" data-go="series:${id}">${icon('recurrence',18)}Управлять серией</button>`:''}`:''}
@@ -401,6 +415,7 @@ function form(type,day,id,template=null){
         ${input('Комиссия, '+c,'fee',t?.fee?t.fee/100:'','inputmode="decimal" maxlength="14" placeholder="0,00"')}</div>
       <div class="total"><span>Чистый результат</span><b id="preview"></b></div>
       ${t?.opened?'<p class="calc-hint">Редактируется только эта сделка. Объём открытой позиции останется прежним. Если изменить комиссию, сохранится только общая сумма.</p>':''}
+      ${openingFields(t,t?.date||defDate)}
       ${strategyFields(t?.strategy||template?.strategy)}
     </fieldset>
     <fieldset id="eventfields" ${is?'hidden disabled':''}>
@@ -412,6 +427,7 @@ function form(type,day,id,template=null){
     <button type="submit" class="primary full" id="save"></button>
   </form>`);
   const f=$('#entryform');
+  setupOpening(f);
   function preview(){
     const fields=f.elements;$('#error').textContent='';
     draft.type=t?t.type:fields.namedItem('type').value;
@@ -420,6 +436,10 @@ function form(type,day,id,template=null){
     $('#eventfields').hidden=$('#eventfields').disabled=trade;
     $('#save').textContent=t?'Сохранить изменения':trade?'Сохранить сделку':'Сохранить событие';
     updateRepeat(f,trade);
+    if(trade)previewOpening(f);
+    const trackTime=trade&&(t?.positionId||t?.entryFee!==undefined||fields.trackOpen?.checked);
+    fields.date.parentElement.firstChild.textContent=trackTime?'Дата выхода':'Дата';
+    fields.time.parentElement.firstChild.textContent=trackTime?'Время выхода':'Время';
     const priced=fields.method.value==='prices';
     for(const id of ['manual','amountField','quoted','quantityField']){
       const group=$('#'+id);
@@ -449,10 +469,13 @@ function form(type,day,id,template=null){
       if(!data.symbol.trim())return showError('Введите инструмент.');
       if(t)Object.assign(record,Reflections.clean(t));
       if(data.strategy?.trim())record.strategy=data.strategy.trim();
-      if(t?.opened){
-        if(t.opened>record.date+'T'+record.time)return showError('Закрытие не может быть раньше открытия.');
-        record.opened=t.opened;
-        if(t.entryFee!==undefined&&fee===t.fee)record.entryFee=t.entryFee;
+      if(t?.positionId||t?.entryFee!==undefined||data.trackOpen){
+        const start=(t?.positionId||t?.entryFee!==undefined)?t.opened:data.entryDate+'T'+data.entryTime;
+        if(!validDate(start.slice(0,10))||PerformanceBook.minutes(start,PerformanceBook.stamp(record))===null)
+          return showError('Укажите вход не позднее даты и времени закрытия.');
+        record.opened=start;
+        if(t?.positionId)record.positionId=t.positionId;
+        if(t?.entryFee!==undefined&&fee===t.fee)record.entryFee=t.entryFee;
       }
       if(!Number.isFinite(gross+fee))return showError('Введите сумму и комиссию без знака, до 9 цифр и двух знаков после запятой.');
       Object.assign(record,{symbol:data.symbol.trim().toUpperCase().slice(0,24),side:data.side,gross,fee});
@@ -498,7 +521,7 @@ function settings(){
     <button data-go="csv">${icon('book')}Выгрузить сделки (.csv)</button></div>
     ${client.can('8.0')?`<h3>Telegram</h3><div class="actions"><button data-go="fullscreen">${icon('calendar')}${client.fullscreen()?'Выйти из полноэкранного режима':'На весь экран'}</button></div>`:''}
     ${!client.launched?'<h3>На iPhone</h3><p class="hint">В Safari выберите «Поделиться» → «На экран Домой». Установите приложение перед вводом данных или перенесите их через копию.</p>':''}
-    <small>TradeDay · 7.0${client.launched?' · Telegram':''}</small>`);
+    <small>TradeDay · 8.0${client.launched?' · Telegram':''}</small>`);
   $('#prefs').onsubmit=async e=>{
     e.preventDefault();const f=e.target.elements,capital=cents(f.capital.value||'0');
     if(!Number.isFinite(capital))return showError('Укажите положительную сумму с точностью до сотых или оставьте поле пустым.');
@@ -563,7 +586,7 @@ document.addEventListener('click',async e=>{
   if(go==='retry'){window.location.reload();return}
   if(!loaded||busy)return;
   if(['calendar','chart','book','day','add','event','filter','hide','prev','next'].includes(go))client.haptic('select');
-  if(views.some(v=>v[0]===go)){if(go==='book'){bookScope='period';historyLimit=60}subset=null;page=go;query='';filter='all';render(true);return}
+  if(views.some(v=>v[0]===go)){if(go==='wallet')balanceFocus='';if(go==='book'){bookScope='period';historyLimit=60}subset=null;page=go;query='';filter='all';render(true);return}
   try{
     switch(go){
       case 'prev':case 'next':scheduleLimit=50;historyLimit=60;jump(go==='prev'?-1:1);break;
@@ -612,7 +635,7 @@ document.addEventListener('click',async e=>{
       case 'yearprev':case 'yearnext':pickMonth(Math.min(2199,Math.max(1900,chosenYear+(go==='yearprev'?-1:1))));break;
       case 'mode':mode();break;
       case 'demo':case 'mine':setMode(go==='demo');break;
-      case 'hide':hideToast();hidden=!hidden;saveView();render();break;
+      case 'hide':hideToast();balanceFocus='';hidden=!hidden;saveView();render();break;
       case 'day':daySheet(id);break;
       case 'item':detail(id);break;
       case 'close':requestClose();break;
@@ -631,6 +654,15 @@ document.addEventListener('click',async e=>{
         await persist({...own,entries:own.entries.filter(t=>t.id!==id)});
         closeSheet();render();toast('Запись удалена',before);
       }break;
+      case 'balanceMode':balanceMode=id;render();break;
+      case 'balanceDays':balanceFocus='';balanceDays=Number(id);activityMode='period';activityLimit=15;render();break;
+      case 'activity':activityMode=id;activityLimit=15;render();break;
+      case 'moreActivity':activityLimit+=30;render();break;
+      case 'balanceDay':balanceDay(id,Number(ix)||30);break;
+      case 'openDate':page='calendar';scheduleOpen=false;if(yearly)yearly=false;saveView();daySheet(id);window.scrollTo(0,0);break;
+      case 'exitHistory':exitHistory(id,Number(ix)||30);break;
+      case 'timeMode':timeMode=id;render();break;
+      case 'durationTrades':openDurationTrades(id);break;
       case 'metric':calendarMetric=id;saveView();render();break;
       case 'reviewGroup':reviewGroup=id;render();break;
       case 'reflect':reviewEditor(id);break;
