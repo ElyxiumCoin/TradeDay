@@ -220,7 +220,7 @@ function summary(trades,st){
   if(!example&&!data.entries.length&&!data.plans.length&&!data.positions.length&&!data.flows.length&&!blocked)return `<section class="panel summary starter">
     <div class="start-caption"><span class="kicker">Личный журнал · ${esc(data.currency)}</span>
       <h2>Первая запись</h2><p>Добавьте сделку или составьте план на день.</p></div>
-    <img src="./avatar.jpg?v=10.0.0" width="104" height="104" alt="">
+    <img src="./avatar.jpg?v=11.0.0" width="104" height="104" alt="">
     <div class="start-choices"><button class="primary" data-go="quick">${icon('plus',18)}Добавить</button>
       <button class="light" data-go="demo">${icon('demo',17)}Посмотреть демо</button></div>
     </section>`;
@@ -249,13 +249,15 @@ function latest(trades,list){
     <div class="items">${trades.length?trades.slice(-4).reverse().map(e=>row(e)).join(''):events.length?events.slice(0,3).map(e=>row(e)).join(''):empty('Сделок пока нет','Выберите дату в календаре или добавьте первую сделку.')}</div></section>`;
 }
 function journal(){
+  const rules=currentRules();
+  const on=k=>quickGroups[k]?!!rules[quickGroups[k]]?.includes(k):(subset?'trade':filter)===k;
   const filters=[['all','Все'],['trade','Сделки'],['event','События'],['plan','Планы'],['win','Прибыль'],['loss','Убыток'],['long','Лонг'],['short','Шорт']];
-  return `<section class="panel journal">${weekReturn?`<button class="wk-return link" data-go="openWeek:${weekCursor}">${icon('prev',16)}Моя неделя · ${weekRange(weekStart())}</button>`:''}${bookBar()}<div class="filters"><div class="review-search"><label class="search">${icon('search',18)}<input id="search" autocomplete="off" placeholder="Поиск в журнале" type="search" aria-label="Поиск по записям" value="${esc(query)}"></label>
-  <button class="iconbtn star-toggle" aria-label="Избранные сделки" aria-pressed="${subset?.kind==='status'&&subset.value==='favorite'}" data-go="favorites">${icon('star',19)}</button>
-  <button class="iconbtn match-filter" data-go="reviewFilters" aria-label="Фильтр разбора" aria-pressed="${isReviewFilter()}">${icon('sliders',20)}</button></div>
-  <div class="chips">${filters.map(([k,l])=>`<button data-go="filter:${k}" class="${filter===k?'on':''}">${l}</button>`).join('')}</div></div>
-  ${subset?`<button class="subset-tag" data-go="subsetOff">${esc(subset.label)}${icon('close',16)}</button>`:''}
-  <div id="records">${records()}</div></section>`;
+  return `<section class="panel journal">${weekReturn?`<button class="wk-return link" data-go="openWeek:${weekCursor}">${icon('prev',16)}Моя неделя · ${weekRange(weekStart())}</button>`:''}${bookBar()}<div class="filters"><div class="review-search"><label class="search">${icon('search',18)}<input id="search" maxlength="500" autocomplete="off" placeholder="Поиск" type="search" aria-label="Поиск по записям" value="${esc(query)}"></label>
+  <button class="iconbtn star-toggle" aria-label="Избранные сделки" aria-pressed="${!!rules.favorite}" data-go="favorites">${icon('star',19)}</button>
+  <button class="iconbtn match-filter" data-go="setFilters" aria-label="Фильтры сделок" aria-pressed="${!!subset}">${icon('sliders',19)}Фильтры</button></div>
+  <div class="chips">${filters.map(([k,l])=>`<button data-go="filter:${k}" class="${on(k)?'on':''}" aria-pressed="${on(k)}">${l}</button>`).join('')}</div></div>
+  <div id="setTitle"></div>${ruleChips()}
+  <div id="records"></div></section>`;
 }
 function analysis(trades,st){
   const nav=`<section class="panel analytics">${monthBar()}${analysisTabs()}`;
@@ -270,6 +272,7 @@ function analysis(trades,st){
     <div><div class="kicker">Накопленный результат ${action('hide',hidden?'off':'eye','Скрыть или показать суммы','peek',17)}</div><div class="value">${cash(st.pnl,'full')}</div>
     ${chart(trades,st,true)}<small>По порядку закрытия сделок, после комиссий</small></div>
     <div class="stats">${pairs.map(([label,val])=>`<div><small>${label}</small><strong>${val}</strong></div>`).join('')}</div></div></section>
+    <button class="analysis-sets" data-go="sets">${icon('bookmark',20)}<span>Подборки сделок<small>Фильтры и сравнение результатов</small></span>${icon('next',16)}</button>
     ${periodComparison()}
     <section class="panel result-table"><h2>Итоги ${weekly?'недели':yearly?'года':'месяца'}</h2>${[['Прибыльные сделки',st.gains],['Убыточные сделки',-st.losses],['Чистый результат',st.pnl]].map(([l,v])=>`<div class="pair"><span>${l}</span><b class="${cls(v)}">${cash(v)}</b></div>`).join('')}
     ${best?`<button class="pair" data-go="day:${best[0]}"><span>Лучший день · ${dateText(best[0])}</span><b class="${cls(best[1])}">${cash(best[1])}</b></button>`:''}
@@ -303,12 +306,13 @@ function breakdown(trades,st){
 }
 function render(top=false){
   if(!loaded)return;
+  if(page!=='book')resetJournalView();
   header();syncControls();
   const list=page==='week'?[]:entries(),trades=list.filter(t=>t.type==='trade'),st=stats(trades);
   const series=page==='wallet'?getBalanceSeries():null;
   const title={calendar:'Календарь трейдера',book:'Журнал',chart:'Аналитика',wallet:'Мой счёт'}[page];
   const tool=page==='chart'?`<div class="wk-analytics-tools">${weekJumpButton()}${st.n?action('report','share','Карточка итогов','report-icon',18):''}</div>`:
-    page==='book'?`<button class="section-tool" data-go="importTrades">${icon('importFile',17)}Импорт CSV</button>`:'';
+    page==='book'?`<div class="set-actions">${setsButton()}<button class="set-import" data-go="importTrades" aria-label="Импорт CSV">${icon('importFile',18)}<span>Импорт CSV</span></button></div>`:'';
   const heading=page==='week'?weekHeader():`<div class="heading ${page}"><h1>${title}</h1>${page==='calendar'?calendarViews():tool}<button class="primary add" data-go="${page==='wallet'?'position':'quick'}">${icon('plus',21)}${page==='wallet'?'Записать позицию':'Новая запись'}</button></div>`;
   $('#app').innerHTML=`${heading}
     ${blocked?'<p class="error">Не удалось прочитать журнал. Откройте настройки, чтобы сохранить исходный файл.</p>':''}
@@ -317,7 +321,10 @@ function render(top=false){
   if(series)connectBalancePlot(series);
   else connectChart(trades,st);
   $('#app').classList.toggle('is-wallet',page==='wallet');
-  if($('#search'))$('#search').oninput=e=>{query=e.target.value;historyLimit=60;$('#records').innerHTML=records()};
+  if($('#search')){
+    refreshRecords();
+    $('#search').oninput=e=>{query=e.target.value;historyLimit=60;splitLimit=8;refreshRecords()};
+  }
   if(top)window.scrollTo(0,0);
 }
 function modal(title,body,back='close'){
@@ -500,6 +507,15 @@ function form(type,day,id,template=null){
       if(batch&&own.entries.length+own.plans.length+own.flows.length+own.positions.length+added.length>25000)
         return showError('Недостаточно места для этой серии. Уменьшите число событий.');
       await persist({...own,entries:id?own.entries.map(x=>x.id===id?record:x):[...own.entries,...added]});
+      const stayInJournal=record.type==='trade'&&(subset||query||bookScope!=='period'||journalMode==='stats'||filter==='trade');
+      if(page==='book'&&!example&&(id||stayInJournal)){
+        closeSheet();render();
+        const status=record.type==='trade'?sessionFor(record.date):null;
+        if(status?.reached)return toast('Сохранено · '+sessionLabel(status));
+        const visible=filteredHistory().rows.some(t=>t.id===record.id);
+        if(!visible)return toast('Сохранено · запись не подходит под фильтры');
+        return toast(id?'Изменения сохранены':'Сделка добавлена');
+      }
       if(record.type==='event')scheduleFilter='all';
       if(batch){deskOpen=false;scheduleOpen=true;scheduleLimit=50;page='calendar'}
       if(record.type==='trade'&&page!=='book')scheduleOpen=false;
@@ -523,7 +539,7 @@ function settings(){
     <p class="hint">${locked?'Для смены валюты создайте новый счёт. ':''}Доходность в процентах доступна при положительном стартовом балансе и отсутствии пополнений и выводов за период.</p>
     <button type="submit" class="primary full">Сохранить настройки</button></form>
     <h3>Личные данные</h3>
-    <p class="hint">Записи хранятся только ${client.device?'в Telegram на этом устройстве':client.launched?'в локальном хранилище этого клиента Telegram':'в этом браузере или установленном веб-приложении'}. Перед очисткой данных, удалением приложения или сменой устройства сохраните копию. В JSON входят все личные счета и дневники недель. В CSV входят сделки выбранного личного счёта. Оба файла содержат суммы, заметки и разборы. Для выгрузки без заметок и разборов выберите CSV в журнале.</p>
+    <p class="hint">Записи хранятся только ${client.device?'в Telegram на этом устройстве':client.launched?'в локальном хранилище этого клиента Telegram':'в этом браузере или установленном веб-приложении'}. Перед очисткой данных, удалением приложения или сменой устройства сохраните копию. В JSON входят все личные счета, подборки и дневники недель. В CSV входят сделки выбранного личного счёта. Оба файла содержат суммы, заметки и разборы. Для выгрузки без заметок и разборов выберите CSV в журнале.</p>
     <div class="actions"><button data-go="backup">${icon('export')}Сохранить все счета (.json)</button>
     <button data-go="restore">${icon('file')}Загрузить копию</button>
     ${client.launched?'<button data-go="paste">Восстановить из текста</button>':''}
@@ -531,7 +547,7 @@ function settings(){
     <button data-go="csv">${icon('book')}Выгрузить сделки (.csv)</button></div>
     ${client.can('8.0')?`<h3>Telegram</h3><div class="actions"><button data-go="fullscreen">${icon('calendar')}${client.fullscreen()?'Выйти из полноэкранного режима':'На весь экран'}</button></div>`:''}
     ${!client.launched?'<h3>На iPhone</h3><p class="hint">В Safari выберите «Поделиться» → «На экран Домой». Установите приложение перед вводом данных или перенесите их через копию.</p>':''}
-    <small>TradeDay · 10.0${client.launched?' · Telegram':''}</small>`);
+    <small>TradeDay · 11.0${client.launched?' · Telegram':''}</small>`);
   $('#prefs').onsubmit=async e=>{
     e.preventDefault();const f=e.target.elements,capital=cents(f.capital.value||'0');
     if(!Number.isFinite(capital))return showError('Укажите положительную сумму с точностью до сотых или оставьте поле пустым.');
@@ -574,7 +590,8 @@ function reviewBackup(text){
     const count=imported.accounts.reduce((n,a)=>n+a.entries.length+a.flows.length+a.positions.length+a.plans.length,0);
     const templates=imported.accounts.reduce((n,a)=>n+(a.templates?.length||0),0);
     const notes=imported.accounts.reduce((n,a)=>n+(a.weekNotes?.length||0),0);
-    modal('Резервная копия',`<p>Счетов в копии — ${imported.accounts.length}. Записей — ${count}.${templates?' Шаблонов — '+templates+'.':''}${notes?' Записей в дневнике недели — '+notes+'.':''}</p>
+    const saved=imported.accounts.reduce((n,a)=>n+(a.selections?.length||0),0);
+    modal('Резервная копия',`<p>Счетов в копии — ${imported.accounts.length}. Записей — ${count}.${templates?' Шаблонов — '+templates+'.':''}${notes?' Записей в дневнике недели — '+notes+'.':''}${saved?' Подборок — '+saved+'.':''}</p>
       ${blocked?'':`<button class="primary full" data-go="append">Добавить как новые счета</button>
         <p class="hint">Все текущие счета сохранятся. Если названия совпадают, к копии добавится номер.</p>`}
       <button class="light full" data-go="replaceAll">Заменить все счета…</button>
@@ -598,7 +615,7 @@ document.addEventListener('click',async e=>{
   if(go==='retry'){window.location.reload();return}
   if(!loaded||busy)return;
   if(['calendar','chart','book','day','add','event','filter','hide','prev','next'].includes(go))client.haptic('select');
-  if(views.some(v=>v[0]===go)){weekReturn=false;if(go==='wallet')balanceFocus='';if(go==='book'){bookScope='period';historyLimit=60}subset=null;page=go;query='';filter='all';render(true);return}
+  if(views.some(v=>v[0]===go)){weekReturn=false;if(go==='wallet')balanceFocus='';if(go==='book'){resetJournalView();bookScope='period';historyLimit=60}subset=null;page=go;query='';filter='all';render(true);return}
   try{
     switch(go){
       case 'prev':case 'next':scheduleLimit=50;historyLimit=60;jump(go==='prev'?-1:1);break;
@@ -685,14 +702,28 @@ document.addEventListener('click',async e=>{
       case 'reviewList':filterReviews(id,ix,true);break;
       case 'reviewSet':filterReviews(id,ix);break;
       case 'clearSelection':closeSheet();subset=null;historyLimit=60;render();break;
-      case 'favorites':
-        if(subset?.kind==='status'&&subset.value==='favorite'){subset=null;historyLimit=60;render()}
-        else filterReviews('status','favorite');
-        break;
+      case 'favorites':quickFavorite();break;
+      case 'setFilters':setEditor();break;
+      case 'saveSet':setEditor(true);break;
+      case 'editSet':setEditor(true,id);break;
+      case 'dropSet':await dropSelection(id);break;
+      case 'sets':openSelections();break;
+      case 'openSet':case 'openBase':{
+        const spec=(go==='openSet'?db().selections:builtInSets)?.find(s=>s.id===id);
+        if(spec)applySelection(spec,page==='chart'?'stats':'list');
+      }break;
+      case 'removeRule':{
+        const rules=currentRules();delete rules[id];subset=asSubset(rules);historyLimit=60;render();
+      }break;
+      case 'journalMode':journalMode=id;splitLimit=8;render();break;
+      case 'compareSet':compareSelection();break;
+      case 'breakdown':breakdownBy=id;splitLimit=8;render();break;
+      case 'setPart':showBreakdownPart(Number(id));break;
+      case 'moreParts':splitLimit+=24;render();break;
       case 'downloadMatches':exportMatching();break;
       case 'recentTrade':if(!example&&item(id)?.type==='trade')form('trade',ix,null,item(id));break;
       case 'history':if(id==='range')chooseRange();else{bookScope=id;historyLimit=60;render(true)}break;
-      case 'moreHistory':historyLimit+=60;$('#records').innerHTML=records();break;
+      case 'moreHistory':historyLimit+=60;refreshRecords();break;
       case 'analysisPage':analysisPage=id;render(true);break;
       case 'mapMode':mapMode=id;render();break;
       case 'timeBin':timeBin(Number(id));break;
@@ -700,13 +731,12 @@ document.addEventListener('click',async e=>{
       case 'filter':{
         historyLimit=60;
         const left=btn.parentElement.scrollLeft;
-        if(id==='plan'||id==='event')subset=null;
-        filter=id;render();
+        chooseQuickFilter(id);
         const rail=$('.filters .chips');
         if(rail){rail.scrollLeft=left;rail.querySelector('.on')?.scrollIntoView({inline:'nearest',block:'nearest'})}
         break;
       }
-      case 'reset':historyLimit=60;bookScope='period';query='';filter='all';subset=null;render();break;
+      case 'reset':resetJournalView();historyLimit=60;bookScope='period';query='';filter='all';subset=null;render();break;
       case 'find':openGroup('symbol',decodeURIComponent(id));break;
       case 'settings':settings();break;
       case 'ics':await exportEvents([item(id)]);break;

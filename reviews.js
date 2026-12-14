@@ -191,28 +191,40 @@ function reviewStats(trades){
 }
 function filterReviews(kind,key,fromReport=false){
   if(!Object.hasOwn(reviewLabels,kind)||!Object.hasOwn(reviewLabels[kind],key))return;
-  if(fromReport){page='book';filter='all';query='';bookScope='period'}
+  if(fromReport){page='book';filter='all';query='';bookScope='period';resetJournalView()}
   if(filter==='plan'||filter==='event')filter='all';
-  subset={kind,value:key,label:reviewLabels[kind][key]};
+  if(!fromReport){
+    const rules=currentRules();
+    for(const k of ['grade','mood','mistake','status','favorite'])delete rules[k];
+    if(kind==='status'&&key==='favorite')rules.favorite=['yes'];
+    else rules[kind]=[key];
+    subset=asSubset(rules);
+  }else subset={kind,value:key,label:reviewLabels[kind][key]};
   historyLimit=60;closeSheet();render(true);
 }
 function reviewFilters(){
-  const rows=Planner.history(db(),bookRange(),filter==='event'||filter==='plan'?'trade':filter,query).rows;
+  const rules=currentRules();
+  for(const key of ['grade','mood','mistake','status','favorite'])delete rules[key];
+  const rows=Planner.history(db(),bookRange(),filter==='event'||filter==='plan'?'trade':filter,query,TradeSets.compile(rules)).rows;
   const stats=Reflections.summarize(rows);
   const block=(kind,title)=>`<h3>${title}</h3><div class="review-filters">
     ${Object.entries(reviewLabels[kind]).map(([k,label])=>`<button type="button" data-go="reviewSet:${kind}:${k}"
-      aria-pressed="${subset?.kind===kind&&subset?.value===k}" ${stats[kind][k].n?'':'disabled'}>${label}<b>${stats[kind][k].n}</b></button>`).join('')}</div>`;
-  modal('Фильтр сделок',`<p class="calc-hint">Выберите одну отметку. Она заменит текущую подборку. Даты и поиск сохранятся.</p>
-    ${subset?`<button class="light full" data-go="clearSelection">Убрать «${esc(subset.label)}»</button>`:''}
+      aria-pressed="${k==='favorite'?!!currentRules().favorite:!!currentRules()[kind]?.includes(k)}" ${stats[kind][k].n?'':'disabled'}>${label}<b>${stats[kind][k].n}</b></button>`).join('')}</div>`;
+  modal('Фильтр сделок',`<p class="calc-hint">Выберите одну отметку взамен других отметок разбора и избранного. Остальные фильтры сохранятся.</p>
+    ${subset?`<button class="light full" data-go="clearSelection">Снять все условия</button>`:''}
     ${block('status','Разбор и избранное')}${block('grade','План сделки')}${block('mood','Эмоция')}${block('mistake','Ошибки')}`);
 }
-function filteredHistory(){return Planner.history(db(),bookRange(),filter,query,journalSubset)}
+function filteredHistory(){
+  const test=subset?.kind==='selection'?TradeSets.compile(subset.rules):journalSubset;
+  return Planner.history(db(),bookRange(),filter,query,test);
+}
 function journalTools(rows,totals){
   if(!totals.n)return '';
   const pending=rows.filter(t=>t.type==='trade'&&!t.reflection).length;
   return `<div class="review-tools">
     ${!example&&pending?`<button data-go="reviewBatch:book">${icon('review',17)}Разобрать · ${pending}</button>`:
       `<button data-go="reviewFilters">${icon('review',17)}Разобрано · ${totals.n-pending}</button>`}
+    ${!example&&pending?`<button data-go="reviewFilters" aria-label="Фильтр по отметке">${icon('review',16)}Отметки</button>`:''}
     <button data-go="downloadMatches">${icon('export',16)}CSV · ${totals.n}</button></div>`;
 }
 function exportMatching(){

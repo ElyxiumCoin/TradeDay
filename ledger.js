@@ -1,6 +1,7 @@
 'use strict';
 // Domain logic for accounts. Money stays in integer cents throughout.
 const Ledger = ((M)=>{
+  const sets=typeof module==='object'?require('./selections.js'):TradeSets;
   const validId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(x);
   const validName=(s,len)=>typeof s==='string'&&s.trim()&&s.length<=len;
   const amount=n=>Number.isSafeInteger(n)&&n>=0&&n<1e11;
@@ -96,14 +97,16 @@ const Ledger = ((M)=>{
     if(a.weekNotes!==undefined&&!Array.isArray(a.weekNotes))invalid();
     const weekNotes=(a.weekNotes||[]).map(checkWeekNote);
     if(new Set(weekNotes.map(row=>row.start)).size!==weekNotes.length)invalid();
+    const selections=sets.validateList(a.selections);
     return {...db,id:a.id,name:a.name.trim(),positions,flows,plans,
+      ...(selections.length?{selections}:{}),
       ...(templates.length?{templates}:{}),...(weekNotes.length?{weekNotes}:{})};
 
   }
   function validate(source){
     if(!source || typeof source!=='object')invalid();
     if(source.schema===undefined && source.version===1){
-      if(['accounts','positions','flows','active','plans','templates','weekNotes'].some(key=>Object.hasOwn(source,key)))invalid();
+      if(['accounts','positions','flows','active','plans','templates','weekNotes','selections'].some(key=>Object.hasOwn(source,key)))invalid();
       const data=M.validate(source);
       return {...fresh(),accounts:[{...defaultAccount(),...data}]};
     }

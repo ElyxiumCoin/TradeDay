@@ -1,5 +1,7 @@
 'use strict';
 const glyphs={
+ bookmark:'<path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4z"/>',
+ compare:'<path d="M3 7h17M16 3l4 4-4 4M21 17H4m4-4-4 4 4 4"/>',
  star:'<path d="m12 2.6 2.9 6 6.6.9-4.8 4.7 1.2 6.5-5.9-3.1-5.9 3.1 1.2-6.5-4.8-4.7 6.6-.9z"/>',
  review:'<circle cx="10.6" cy="10.6" r="7.8"/><path d="m7.2 10.5 2.4 2.4L14 8.5m2.3 7.8 5 5"/>',
  sliders:'<circle cx="15" cy="7" r="2.7"/><circle cx="9" cy="17" r="2.7"/><path d="M3 7h9m6 0h3M3 17h3m6 0h9"/>',

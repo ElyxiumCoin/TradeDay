@@ -3,21 +3,21 @@
 let bookScope='period',customRange=null,historyLimit=60,analysisPage='overview',mapMode='count';
 const weekNames=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 function resetDesk(){
-  bookScope='period';customRange=null;historyLimit=60;analysisPage='overview';
+  resetJournalView();bookScope='period';customRange=null;historyLimit=60;analysisPage='overview';
   scheduleFilter='all';scheduleLimit=50;
 }
-const bookRange=()=>bookScope==='period'?interval():bookScope==='range'?customRange:['1900-01-01','2199-12-31'];
+const bookRange=()=>TradeSets.range({scope:bookScope,dates:customRange},interval(),weekNow());
 function viewSwitch(go,choices,active,label){
   return `<div class="view-switch" role="group" aria-label="${label}">${choices.map(([key,name])=>
     `<button data-go="${go}:${key}" aria-pressed="${active===key}">${name}</button>`).join('')}</div>`;
 }
 function bookBar(){
-  const tabs=viewSwitch('history',[['period','Период'],['whole','Вся история'],['range','Даты']],bookScope,'Диапазон поиска');
-  const dates=bookScope==='range'?`<button class="date-range" data-go="history:range">${icon('calendar',17)}${customRange.map(d=>d.split('-').reverse().join('.')).join(' — ')}${icon('down',16)}</button>`:'';
+  const tabs=viewSwitch('history',[['period','Период'],['whole','Вся история'],['range','Даты']],bookScope.startsWith('last')?'range':bookScope,'Диапазон поиска');
+  const dates=bookScope.startsWith('last')?`<button class="date-range" data-go="history:range">${icon('calendar',17)}${bookScope.slice(4)} дней · ${bookRange().map(d=>dateText(d)).join(' – ')}${icon('down',16)}</button>`:bookScope==='range'?`<button class="date-range" data-go="history:range">${icon('calendar',17)}${customRange.map(d=>d.split('-').reverse().join('.')).join(' — ')}${icon('down',16)}</button>`:'';
   return `${tabs}${bookScope==='period'?monthBar():dates}`;
 }
 function chooseRange(){
-  const [a,b]=customRange||interval();
+  const [a,b]=bookScope.startsWith('last')?bookRange():customRange||interval();
   const attrs='type="date" min="1900-01-01" max="2199-12-31" required';
   modal('Даты поиска',`<form id="rangeForm"><div class="two">
       ${input('С','from',validDate(a)?a:'1900-01-01',attrs)}${input('По','to',validDate(b)?b:'2199-12-31',attrs)}</div>
@@ -28,7 +28,7 @@ function chooseRange(){
   form.onclick=e=>{
     const days=e.target.closest('[data-days]')?.dataset.days;
     if(!days)return;
-    f.to.value=today();f.from.value=Model.addDays(today(),1-Number(days));
+    f.to.value=weekNow();f.from.value=Model.addDays(f.to.value,1-Number(days));
   };
   form.onsubmit=e=>{
     e.preventDefault();
@@ -37,17 +37,21 @@ function chooseRange(){
     customRange=[a,b];bookScope='range';historyLimit=60;closeSheet();render(true);
   };
 }
-function records(){
+function refreshRecords(){
+  const result=filteredHistory();
+  $('#setTitle').innerHTML=selectionName();
+  $('#records').innerHTML=records(result);
+  syncSelectionPlot(result);
+}
+function records({rows,totals}){
   const range=bookRange();
-  const {rows,totals}=filteredHistory();
   if(!rows.length){
     if(subset||filter!=='all'||query||bookScope!=='period')
       return empty('Записей не найдено','Попробуйте изменить даты, запрос или фильтр.','Сбросить фильтры','reset');
     return empty('За этот период записей нет','Выберите «Вся история» или добавьте запись.','Новая запись','quick');
   }
-  const info=`<div class="journal-total"><span>Найдено · ${rows.length}</span>
-    ${totals.n?`<span>${tradeCount(totals.n)}</span><span>Винрейт ${ru(totals.rate,1)}%</span>
-    <strong class="${cls(totals.pnl)}">${cash(totals.pnl,'full')}</strong>`:''}</div>`;
+  const info=totals.n?selectionSummary(rows,totals):`<div class="journal-total"><span>Найдено · ${rows.length}</span></div>`;
+  if(journalMode==='stats'&&totals.n)return info+selectionStats(rows,totals)+journalTools(rows,totals);
   const plans=rows.slice(0,historyLimit).filter(t=>t.type==='plan');
   const sessions=plans.length?Ledger.sessions(plans,db().entries):null;
   const withYear=range[0].slice(0,4)!==range[1].slice(0,4)||bookScope==='range';
