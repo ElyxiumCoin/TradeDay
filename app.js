@@ -89,6 +89,8 @@ function requestClose(){
 function onBack(){
   if(!loaded||busy)return;
   if(sheet.open)return requestClose();
+  if(page==='week')return leaveWeek();
+  if(page==='book'&&weekReturn)return openWeek(weekCursor);
   if(page!=='calendar'){page='calendar';subset=null;filter='all';query='';render(true)}
 }
 function markEdited(){dirty=true;$('#discard')?.remove();syncControls()}
@@ -111,13 +113,14 @@ async function saveWallet(next){
   }
 }
 function setMode(d){
-  resetDesk();deskLimit=8;deskEvents='pending';
+  resetDesk();weekCursor='';weekMode='pnl';weekReturn=false;weekParent='calendar';deskLimit=8;deskEvents='pending';
   activityLimit=15;activityMode='period';timeMode='clock';balanceMode='balance';balanceFocus='';
   hideToast();
   example=d;subset=null;saveView();month=example?demo.month:monthOf(today());selected='';filter='all';query='';page='calendar';closeSheet();render(true);
 }
 function header(){
-  const tabs=views.map(([id,label])=>`<button data-go="${id}" class="${page===id?'active':''}" ${page===id?'aria-current="page"':''}>${icon(id)}${label}</button>`);
+  const active=page==='week'?'chart':page;
+  const tabs=views.map(([id,label])=>`<button data-go="${id}" class="${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${icon(id)}${label}</button>`);
   $('#mainnav').innerHTML=tabs.join('');
   tabs.splice(2,0,'<button class="quickadd" data-go="quick" aria-label="Новая запись">'+icon('plus',26)+'</button>');
   $('#mobile').innerHTML=tabs.join('');
@@ -171,7 +174,7 @@ function calendar(list,st){
 }
 function weeklyAgenda(dates,list,st,balances){
   const peak=Math.max(1,...Array.from(st.days.values(),v=>Math.abs(v)));
-  return `<div class="agenda"><h2>По дням</h2>${dates.map(day=>{
+  return `<div class="agenda"><div class="sectionhead"><h2>По дням</h2>${weekJumpButton()}</div>${dates.map(day=>{
     const rows=list.filter(t=>t.date===day);
     const trades=rows.filter(t=>t.type==='trade');
     const events=rows.filter(t=>t.type==='event');
@@ -217,7 +220,7 @@ function summary(trades,st){
   if(!example&&!data.entries.length&&!data.plans.length&&!data.positions.length&&!data.flows.length&&!blocked)return `<section class="panel summary starter">
     <div class="start-caption"><span class="kicker">Личный журнал · ${esc(data.currency)}</span>
       <h2>Первая запись</h2><p>Добавьте сделку или составьте план на день.</p></div>
-    <img src="./avatar.jpg?v=9.0.0" width="104" height="104" alt="">
+    <img src="./avatar.jpg?v=10.0.0" width="104" height="104" alt="">
     <div class="start-choices"><button class="primary" data-go="quick">${icon('plus',18)}Добавить</button>
       <button class="light" data-go="demo">${icon('demo',17)}Посмотреть демо</button></div>
     </section>`;
@@ -247,7 +250,7 @@ function latest(trades,list){
 }
 function journal(){
   const filters=[['all','Все'],['trade','Сделки'],['event','События'],['plan','Планы'],['win','Прибыль'],['loss','Убыток'],['long','Лонг'],['short','Шорт']];
-  return `<section class="panel journal">${bookBar()}<div class="filters"><div class="review-search"><label class="search">${icon('search',18)}<input id="search" autocomplete="off" placeholder="Поиск в журнале" type="search" aria-label="Поиск по записям" value="${esc(query)}"></label>
+  return `<section class="panel journal">${weekReturn?`<button class="wk-return link" data-go="openWeek:${weekCursor}">${icon('prev',16)}Моя неделя · ${weekRange(weekStart())}</button>`:''}${bookBar()}<div class="filters"><div class="review-search"><label class="search">${icon('search',18)}<input id="search" autocomplete="off" placeholder="Поиск в журнале" type="search" aria-label="Поиск по записям" value="${esc(query)}"></label>
   <button class="iconbtn star-toggle" aria-label="Избранные сделки" aria-pressed="${subset?.kind==='status'&&subset.value==='favorite'}" data-go="favorites">${icon('star',19)}</button>
   <button class="iconbtn match-filter" data-go="reviewFilters" aria-label="Фильтр разбора" aria-pressed="${isReviewFilter()}">${icon('sliders',20)}</button></div>
   <div class="chips">${filters.map(([k,l])=>`<button data-go="filter:${k}" class="${filter===k?'on':''}">${l}</button>`).join('')}</div></div>
@@ -301,14 +304,15 @@ function breakdown(trades,st){
 function render(top=false){
   if(!loaded)return;
   header();syncControls();
-  const list=entries(),trades=list.filter(t=>t.type==='trade'),st=stats(trades);
+  const list=page==='week'?[]:entries(),trades=list.filter(t=>t.type==='trade'),st=stats(trades);
   const series=page==='wallet'?getBalanceSeries():null;
   const title={calendar:'Календарь трейдера',book:'Журнал',chart:'Аналитика',wallet:'Мой счёт'}[page];
-  const tool=page==='chart'&&st.n?`<button class="section-tool" data-go="report">${icon('share',17)}Итоги</button>`:
+  const tool=page==='chart'?`<div class="wk-analytics-tools">${weekJumpButton()}${st.n?action('report','share','Карточка итогов','report-icon',18):''}</div>`:
     page==='book'?`<button class="section-tool" data-go="importTrades">${icon('importFile',17)}Импорт CSV</button>`:'';
-  $('#app').innerHTML=`<div class="heading ${page}"><h1>${title}</h1>${page==='calendar'?calendarViews():tool}<button class="primary add" data-go="${page==='wallet'?'position':'quick'}">${icon('plus',21)}${page==='wallet'?'Записать позицию':'Новая запись'}</button></div>
+  const heading=page==='week'?weekHeader():`<div class="heading ${page}"><h1>${title}</h1>${page==='calendar'?calendarViews():tool}<button class="primary add" data-go="${page==='wallet'?'position':'quick'}">${icon('plus',21)}${page==='wallet'?'Записать позицию':'Новая запись'}</button></div>`;
+  $('#app').innerHTML=`${heading}
     ${blocked?'<p class="error">Не удалось прочитать журнал. Откройте настройки, чтобы сохранить исходный файл.</p>':''}
-    ${onDesk()?deskView():page==='calendar'?`<div class="overview ${scheduleOpen?'planning':''}">${scheduleOpen?scheduleView(list):yearly?yearCalendar(list):calendar(list,st)}${summary(trades,st)}${latest(trades,list)}</div>${extras(list)}`:page==='book'?journal():page==='wallet'?portfolioPage(series):analysis(trades,st)}`;
+    ${page==='week'?weekView():onDesk()?deskView():page==='calendar'?`<div class="overview ${scheduleOpen?'planning':''}">${scheduleOpen?scheduleView(list):yearly?yearCalendar(list):calendar(list,st)}${summary(trades,st)}${latest(trades,list)}</div>${extras(list)}`:page==='book'?journal():page==='wallet'?portfolioPage(series):analysis(trades,st)}`;
   refreshDeskClock();
   if(series)connectBalancePlot(series);
   else connectChart(trades,st);
@@ -500,7 +504,9 @@ function form(type,day,id,template=null){
       if(batch){deskOpen=false;scheduleOpen=true;scheduleLimit=50;page='calendar'}
       if(record.type==='trade'&&page!=='book')scheduleOpen=false;
       bookScope='period';historyLimit=60;
-      example=false;subset=null;saveView();if(page==='wallet')page='calendar';month=monthOf(added[0].date);selected=added[0].date;query='';filter='all';closeSheet();render(true);
+      example=false;subset=null;saveView();if(page==='wallet')page='calendar';
+      if(page==='week')weekCursor=added[0].date;
+      month=monthOf(added[0].date);selected=added[0].date;query='';filter='all';closeSheet();render(true);
       if(batch)return toast('Добавлено событий · '+added.length,before);
       const status=record.type==='trade'?sessionFor(record.date):null;
       toast(status?.reached?'Сохранено · '+sessionLabel(status):id?'Изменения сохранены':record.type==='trade'?'Сделка добавлена':'Событие добавлено');
@@ -517,7 +523,7 @@ function settings(){
     <p class="hint">${locked?'Для смены валюты создайте новый счёт. ':''}Доходность в процентах доступна при положительном стартовом балансе и отсутствии пополнений и выводов за период.</p>
     <button type="submit" class="primary full">Сохранить настройки</button></form>
     <h3>Личные данные</h3>
-    <p class="hint">Записи хранятся только ${client.device?'в Telegram на этом устройстве':client.launched?'в локальном хранилище этого клиента Telegram':'в этом браузере или установленном веб-приложении'}. Перед очисткой данных, удалением приложения или сменой устройства сохраните копию. В JSON входят все личные счета. В CSV входят сделки выбранного личного счёта. Оба файла содержат суммы, заметки и разборы. Для выгрузки без заметок и разборов выберите CSV в журнале.</p>
+    <p class="hint">Записи хранятся только ${client.device?'в Telegram на этом устройстве':client.launched?'в локальном хранилище этого клиента Telegram':'в этом браузере или установленном веб-приложении'}. Перед очисткой данных, удалением приложения или сменой устройства сохраните копию. В JSON входят все личные счета и дневники недель. В CSV входят сделки выбранного личного счёта. Оба файла содержат суммы, заметки и разборы. Для выгрузки без заметок и разборов выберите CSV в журнале.</p>
     <div class="actions"><button data-go="backup">${icon('export')}Сохранить все счета (.json)</button>
     <button data-go="restore">${icon('file')}Загрузить копию</button>
     ${client.launched?'<button data-go="paste">Восстановить из текста</button>':''}
@@ -525,7 +531,7 @@ function settings(){
     <button data-go="csv">${icon('book')}Выгрузить сделки (.csv)</button></div>
     ${client.can('8.0')?`<h3>Telegram</h3><div class="actions"><button data-go="fullscreen">${icon('calendar')}${client.fullscreen()?'Выйти из полноэкранного режима':'На весь экран'}</button></div>`:''}
     ${!client.launched?'<h3>На iPhone</h3><p class="hint">В Safari выберите «Поделиться» → «На экран Домой». Установите приложение перед вводом данных или перенесите их через копию.</p>':''}
-    <small>TradeDay · 9.0${client.launched?' · Telegram':''}</small>`);
+    <small>TradeDay · 10.0${client.launched?' · Telegram':''}</small>`);
   $('#prefs').onsubmit=async e=>{
     e.preventDefault();const f=e.target.elements,capital=cents(f.capital.value||'0');
     if(!Number.isFinite(capital))return showError('Укажите положительную сумму с точностью до сотых или оставьте поле пустым.');
@@ -567,7 +573,8 @@ function reviewBackup(text){
     imported=Ledger.validate(JSON.parse(text));
     const count=imported.accounts.reduce((n,a)=>n+a.entries.length+a.flows.length+a.positions.length+a.plans.length,0);
     const templates=imported.accounts.reduce((n,a)=>n+(a.templates?.length||0),0);
-    modal('Резервная копия',`<p>Счетов в копии — ${imported.accounts.length}. Записей — ${count}.${templates?' Шаблонов — '+templates+'.':''}</p>
+    const notes=imported.accounts.reduce((n,a)=>n+(a.weekNotes?.length||0),0);
+    modal('Резервная копия',`<p>Счетов в копии — ${imported.accounts.length}. Записей — ${count}.${templates?' Шаблонов — '+templates+'.':''}${notes?' Записей в дневнике недели — '+notes+'.':''}</p>
       ${blocked?'':`<button class="primary full" data-go="append">Добавить как новые счета</button>
         <p class="hint">Все текущие счета сохранятся. Если названия совпадают, к копии добавится номер.</p>`}
       <button class="light full" data-go="replaceAll">Заменить все счета…</button>
@@ -591,7 +598,7 @@ document.addEventListener('click',async e=>{
   if(go==='retry'){window.location.reload();return}
   if(!loaded||busy)return;
   if(['calendar','chart','book','day','add','event','filter','hide','prev','next'].includes(go))client.haptic('select');
-  if(views.some(v=>v[0]===go)){if(go==='wallet')balanceFocus='';if(go==='book'){bookScope='period';historyLimit=60}subset=null;page=go;query='';filter='all';render(true);return}
+  if(views.some(v=>v[0]===go)){weekReturn=false;if(go==='wallet')balanceFocus='';if(go==='book'){bookScope='period';historyLimit=60}subset=null;page=go;query='';filter='all';render(true);return}
   try{
     switch(go){
       case 'prev':case 'next':scheduleLimit=50;historyLimit=60;jump(go==='prev'?-1:1);break;
@@ -709,6 +716,21 @@ document.addEventListener('click',async e=>{
       case 'exportSeries':await exportEvents(Planner.seriesEvents(db().entries,item(id)));break;
       case 'exportSchedule':confirmScheduleExport();break;
       case 'fold':compactSummary=!isCompact();saveView();render();break;
+      case 'openWeek':openWeek(id);break;
+      case 'leaveWeek':leaveWeek();break;
+      case 'weekPicker':weekPicker();break;
+      case 'weekPick':weekCursor=id;render();break;
+      case 'weekMode':weekMode=id;render();break;
+      case 'weekStep':changeWeek(Number(id));break;
+      case 'weekDay':weekReturn=false;switchCalendar('desk',id||weekCursor);break;
+      case 'weekCompare':compareWeeks();break;
+      case 'weekNote':editWeekNote(id==='previous');break;
+      case 'weekDrop':await removeWeekNote();break;
+      case 'weekCopy':copyWeekPlans();break;
+      case 'weekArchive':weekArchive();break;
+      case 'weekReview':reviewWeek();break;
+      case 'weekList':weekJournal(id,ix);break;
+      case 'weekCard':openReport(undefined,weekStart());break;
       case 'desk':case 'gridView':case 'schedule':switchCalendar(go,id);break;
       case 'deskDay':deskDay(id);break;
       case 'deskDate':chooseDeskDay();break;
@@ -750,12 +772,13 @@ document.addEventListener('click',async e=>{
   }catch(err){showError(err.message)}
 });
 let swipe;
-document.addEventListener('touchstart',e=>{swipe=e.target.closest('.grid,.year-grid,.desk-strip')&&e.touches.length===1?e.touches[0]:null},{passive:true});
+document.addEventListener('touchstart',e=>{swipe=e.target.closest('.grid,.year-grid,.desk-strip,.wk-plot')&&e.touches.length===1?e.touches[0]:null},{passive:true});
 document.addEventListener('touchend',e=>{
   if(!swipe)return;
   const dx=e.changedTouches[0].clientX-swipe.clientX,dy=e.changedTouches[0].clientY-swipe.clientY;
   if(Math.abs(dx)>68&&Math.abs(dx)>2*Math.abs(dy)){
-    if(onDesk())deskDay(Model.addDays(focusDate(),dx<0?7:-7));else jump(dx<0?1:-1);
+    if(page==='week')changeWeek(dx<0?1:-1);
+    else if(onDesk())deskDay(Model.addDays(focusDate(),dx<0?7:-7));else jump(dx<0?1:-1);
   }
   swipe=null;
 },{passive:true});

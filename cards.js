@@ -123,10 +123,10 @@ function compactSigned(v){
   const suffix=scale===1?'':scale===1e3?'k':scale===1e6?'M':'B';
   return sign(v)+(abs&&abs<.01?'<0,01':(abs/scale).toLocaleString('ru-RU',{maximumFractionDigits:abs<1?2:scale>1?1:0}))+suffix;
 }
-function openReport(day){
+function openReport(day,monday){
   if(day&&!validDate(day))return;
-  const [start,end]=day?[day,day]:interval();
-  const data=db(),kind=day?'day':periodKind();
+  const [start,end]=monday?[monday,Model.addDays(monday,6)]:day?[day,day]:interval();
+  const data=db(),kind=monday?'week':day?'day':periodKind();
   const trades=data.entries.filter(t=>t.type==='trade'&&t.date>=start&&t.date<=end);
   if(!trades.length)return showError('За этот период нет закрытых сделок.');
   const filename='TradeDay-'+start+(day?'':'_'+end)+'.png';

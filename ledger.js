@@ -51,6 +51,16 @@ const Ledger = ((M)=>{
     });
     return {id:t.id,name:t.name.trim(),focus,maxTrades,maxLoss,tasks:tasks.map(t=>t.label)};
   }
+  function checkWeekNote(row){
+    if(!row||!M.validDate(row.start)||M.local(row.start).getDay()!==1)invalid();
+    const clean={start:row.start};
+    for(const key of ['focus','worked','change']){
+      if(typeof row[key]!=='string'||row[key].length>1500)invalid();
+      clean[key]=row[key].trim();
+    }
+    if(!clean.focus&&!clean.worked&&!clean.change)invalid();
+    return clean;
+  }
   function account(a){
     const db=M.validate(a);
     if(!validId(a.id)||!validName(a.name,32)||!Array.isArray(a.positions)||!Array.isArray(a.flows))invalid();
@@ -83,12 +93,17 @@ const Ledger = ((M)=>{
     const templates=(a.templates||[]).map(checkedTemplate);
     if(new Set(templates.map(t=>t.id)).size!==templates.length||
        new Set(templates.map(t=>t.name.toLowerCase())).size!==templates.length)invalid();
-    return {...db,id:a.id,name:a.name.trim(),positions,flows,plans,...(templates.length?{templates}:{})};
+    if(a.weekNotes!==undefined&&!Array.isArray(a.weekNotes))invalid();
+    const weekNotes=(a.weekNotes||[]).map(checkWeekNote);
+    if(new Set(weekNotes.map(row=>row.start)).size!==weekNotes.length)invalid();
+    return {...db,id:a.id,name:a.name.trim(),positions,flows,plans,
+      ...(templates.length?{templates}:{}),...(weekNotes.length?{weekNotes}:{})};
+
   }
   function validate(source){
     if(!source || typeof source!=='object')invalid();
     if(source.schema===undefined && source.version===1){
-      if(['accounts','positions','flows','active','plans'].some(key=>Object.hasOwn(source,key)))invalid();
+      if(['accounts','positions','flows','active','plans','templates','weekNotes'].some(key=>Object.hasOwn(source,key)))invalid();
       const data=M.validate(source);
       return {...fresh(),accounts:[{...defaultAccount(),...data}]};
     }
@@ -209,6 +224,10 @@ const Ledger = ((M)=>{
         tasks:['Проверить календарь событий','Записать условия входа','Подвести итоги'].map((label,n)=>({label,done:n<2||i%3===0})),
         review:i===7?'':'Записал причины входа и сверил комиссии.',grade:['followed','mixed','missed','followed','mixed','followed','followed',''][i]
       })),
+      weekNotes:[{start:M.week(month+'-'+M.pad(M.grid(month).len))[0],
+        focus:'Вести чек-лист и записывать причину каждого входа.',
+        worked:'Стал отмечать комиссии сразу после закрытия.',
+        change:'Завершать разбор сделок в тот же день.'}],
       templates:[{id:'examplePlan',name:'Начало дня',focus:'Сверить календарь и план',maxLoss:15000,maxTrades:4,
         tasks:['Проверить расписание','Записать условия входа','Разобрать сделки']}],
       positions:[
@@ -216,6 +235,6 @@ const Ledger = ((M)=>{
         {id:'exampleS',date:month+'-27',time:'10:10',symbol:'SOL/USDT',side:'short',entry:'158.4',quantity:'14',fee:110,strategy:'Пробой',note:''}
       ]};
   }
-  return {checkedPlan,checkedTemplate,copyPlan,sessions,splitExit,previewClose,defaultAccount,fresh,current,account,validate,appendBackup,replace,uniqueId,delta,capital,closePosition,groups,yearRows,demoAccount};
+  return {checkedPlan,checkedTemplate,checkWeekNote,copyPlan,sessions,splitExit,previewClose,defaultAccount,fresh,current,account,validate,appendBackup,replace,uniqueId,delta,capital,closePosition,groups,yearRows,demoAccount};
 })(typeof module==='object'?require('./model.js'):Model);
 if(typeof module==='object')module.exports=Ledger;

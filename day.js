@@ -62,6 +62,7 @@ function dayBanner({day,days,active,stats:st,events,reviews,taskCount}){
       `<button data-go="editPlan:${day}">${icon('tasks',17)}План дня</button>`}
     <button data-go="${example?'day:'+day:'event:'+day}">${icon(example?'calendar':'clock',17)}${example?'О дне':'Событие'}</button>
     <button data-go="balanceDay:${day}">${icon('wallet',17)}Баланс</button></div>
+    ${weekJumpButton(day)}
   </section>`;
 }
 function deskProgress(){

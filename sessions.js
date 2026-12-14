@@ -32,7 +32,7 @@ function dayLauncher(){
     <strong>План на ${when}</strong><span>${sessionStatus(row)}</span>${icon('next',16)}</button>`;
 }
 function quickActions(){
-  const date=example?today():focusDate();
+  const date=example?today():page==='week'?weekCursor:focusDate();
   const actions=[
     ['add:'+(date>today()?today():date),'chart','Закрытая сделка','Записать результат и комиссию'],
     ['position:'+(date>today()?today():date),'position','Открытая позиция','Сохранить вход и объём'],
