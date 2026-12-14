@@ -42,7 +42,8 @@ function quickActions(){
   ];
   modal('Новая запись',`<p class="quick-account">Личный счёт · ${esc(own.name)} · ${own.currency}</p>
     <div class="quick-menu">${actions.map(([go,ico,label,description])=>`<button data-go="${go}"><i>${icon(ico,22)}</i>
-    <span><strong>${label}</strong><small>${description}</small></span>${icon('next',18)}</button>`).join('')}</div>`);
+    <span><strong>${label}</strong><small>${description}</small></span>${icon('next',18)}</button>`).join('')}</div>
+      ${recentTrades(date>today()?today():date)}`);
 }
 function dayPlanPanel(day){
   const row=sessionFor(day);

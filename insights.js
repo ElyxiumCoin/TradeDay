@@ -39,7 +39,7 @@ function chooseRange(){
 }
 function records(){
   const range=bookRange();
-  const {rows,totals}=Planner.history(db(),range,filter,query,journalSubset);
+  const {rows,totals}=filteredHistory();
   if(!rows.length){
     if(subset||filter!=='all'||query||bookScope!=='period')
       return empty('Записей не найдено','Попробуйте изменить даты, запрос или фильтр.','Сбросить фильтры','reset');
@@ -64,10 +64,10 @@ function records(){
       <small class="${session.reached?'warn':''}">План · ${esc(sessionLabel(session)||grades[t.grade]||sessionStatus(session))}</small></span>
       ${filter==='plan'&&session.n?`<b class="${cls(session.pnl)}">${cash(session.pnl)}</b>`:''}${icon('next',17)}</button>`;
   }).join('');
-  return info+html+more;
+  return info+journalTools(rows,totals)+html+more;
 }
 function analysisTabs(){
-  return viewSwitch('analysisPage',[['overview','Обзор'],['time','По часам'],['strategy','Стратегии'],['plan','Планы']],analysisPage,'Раздел аналитики');
+  return viewSwitch('analysisPage',[['overview','Обзор'],['reviews','Разбор'],['time','По часам'],['strategy','Стратегии'],['plan','Планы']],analysisPage,'Раздел аналитики');
 }
 const slotLabel=(bin,h)=>weekNames[bin%7]+' · '+(h===undefined?pad(Math.floor(bin/7)*4)+':00–'+pad(Math.floor(bin/7)*4+3)+':59':pad(h)+':00–'+pad(h)+':59');
 function timeHeatmap(trades){

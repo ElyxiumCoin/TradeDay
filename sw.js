@@ -1,6 +1,6 @@
 const PREFIX='tradeday:'+self.registration.scope+':';
-const KEY=PREFIX+'v6.0.0';
-const assets=['./','./index.html','./avatar.jpg?v=6.0.0','./style.css?v=6.0.0','./model.js?v=6.0.0','./telegram.js?v=6.0.0','./ui.js?v=6.0.0','./app.js?v=6.0.0','./ledger.js?v=6.0.0','./portfolio.js?v=6.0.0','./portfolio.css?v=6.0.0','./sessions.js?v=6.0.0','./sessions.css?v=6.0.0','./reports.css?v=6.0.0','./exchange.js?v=6.0.0','./report.js?v=6.0.0','./cards.js?v=6.0.0','./transfer.js?v=6.0.0','./planner.js?v=6.0.0','./schedule.js?v=6.0.0','./insights.js?v=6.0.0','./desk.css?v=6.0.0','./app.webmanifest?v=6.0.0','./icon180.png?v=6.0.0','./icon192.png?v=6.0.0','./icon512.png?v=6.0.0'];
+const KEY=PREFIX+'v7.0.0';
+const assets=['./','./index.html','./avatar.jpg?v=7.0.0','./style.css?v=7.0.0','./model.js?v=7.0.0','./telegram.js?v=7.0.0','./ui.js?v=7.0.0','./app.js?v=7.0.0','./ledger.js?v=7.0.0','./portfolio.js?v=7.0.0','./portfolio.css?v=7.0.0','./sessions.js?v=7.0.0','./sessions.css?v=7.0.0','./reports.css?v=7.0.0','./exchange.js?v=7.0.0','./report.js?v=7.0.0','./cards.js?v=7.0.0','./transfer.js?v=7.0.0','./planner.js?v=7.0.0','./schedule.js?v=7.0.0','./insights.js?v=7.0.0','./desk.css?v=7.0.0','./reviews.css?v=7.0.0','./reflections.js?v=7.0.0','./reviews.js?v=7.0.0','./app.webmanifest?v=7.0.0','./icon180.png?v=7.0.0','./icon192.png?v=7.0.0','./icon512.png?v=7.0.0'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(KEY);
  for(const path of assets){

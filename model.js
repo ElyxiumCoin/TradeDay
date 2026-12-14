@@ -1,5 +1,6 @@
 'use strict';
 const Model = (() => {
+  const review=typeof module==='object'?require('./reflections.js'):Reflections;
   const pad=n=>String(n).padStart(2,'0');
   const iso=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
   const today=()=>iso(new Date());
@@ -105,6 +106,7 @@ const Model = (() => {
              priceResult(side,entry,exit,quantity)!==gross)fail();
           row.prices={entry,exit,quantity};
         }
+        Object.assign(row,review.clean(t));
         result.entries.push(row);
       }
       else if(type==='event'&&typeof title==='string'&&title.trim()&&title.length<=100&&typeof important==='boolean'){
@@ -148,12 +150,13 @@ const Model = (() => {
       entries.push({id:'event'+day,type:'event',date:month+'-'+pad(day),time,title,important,note:''});
     return {month,db:{...fresh(),capital:2500000,goal:300000,entries}};
   }
-  function csv(db){
+  function csv(db,includePersonal=true){
     const value=v=>(v/100).toFixed(2).replace('.',',');
     const quote=v=>'"'+String(v).replace(/"/g,'""')+'"';
     const str=v=>quote(/^[\s\u0000-\u001f]*[=+@\-]/.test(v)?"'"+v:v);
-    const rows=db.entries.filter(e=>e.type==='trade').sort(sort).map(t=>[t.date,t.time,str(t.symbol),t.side==='long'?'Лонг':'Шорт',value(t.gross),value(t.fee),value(net(t)),db.currency,str(t.note),...[t.prices?.entry,t.prices?.exit,t.prices?.quantity].map(v=>v?str(v.replace(/\s/g,'').replace('.',',')):''),str(t.strategy||''),str(t.opened||''),t.entryFee===undefined?'':value(t.entryFee),t.entryFee===undefined?'':value(t.fee-t.entryFee)].join(';'));
-    return '\ufeffДата;Время;Инструмент;Направление;Результат до комиссии;Комиссия;Итог;Валюта;Заметка;Цена входа;Цена выхода;Количество;Стратегия;Открытие;Комиссия за вход;Комиссия за выход\r\n'+rows.join('\r\n');
+    const extended=includePersonal&&db.entries.some(t=>t.type==='trade'&&(t.favorite||t.reflection));
+    const rows=db.entries.filter(e=>e.type==='trade').sort(sort).map(t=>[t.date,t.time,str(t.symbol),t.side==='long'?'Лонг':'Шорт',value(t.gross),value(t.fee),value(net(t)),db.currency,str(includePersonal?t.note:''),...[t.prices?.entry,t.prices?.exit,t.prices?.quantity].map(v=>v?str(v.replace(/\s/g,'').replace('.',',')):''),str(t.strategy||''),str(t.opened||''),t.entryFee===undefined?'':value(t.entryFee),t.entryFee===undefined?'':value(t.fee-t.entryFee),...(extended?review.csvFields(t).map(str):[])].join(';'));
+    return '\ufeffДата;Время;Инструмент;Направление;Результат до комиссии;Комиссия;Итог;Валюта;Заметка;Цена входа;Цена выхода;Количество;Стратегия;Открытие;Комиссия за вход;Комиссия за выход'+(extended?';Избранное;План сделки;Эмоция;Ошибки;Вывод':'')+'\r\n'+rows.join('\r\n');
   }
   function ics(input){
     const events=Array.isArray(input)?input:[input];
@@ -182,6 +185,6 @@ const Model = (() => {
       return out;
     }).join('\r\n');
   }
-  return {decimal,decimalText,iso,today,local,monthOf,shift,grid,week,addDays,recentSymbols,priceResult,pad,cents,net,sort,stats,currencies,fresh,validate,validDate,sample,csv,ics,reminders};
+  return {decimal,decimalText,iso,today,local,monthOf,shift,grid,week,addDays,recentSymbols,priceResult,pad,cents,net,sort,stats,currencies,fresh,validate,validDate,sample,csv,ics,reminders,review};
 })();
 if(typeof module==='object')module.exports=Model;

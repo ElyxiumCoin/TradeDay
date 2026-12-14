@@ -17,6 +17,7 @@ function useWallet(next){
   wallet=next;own=Ledger.current(wallet);
 }
 scheduleOpen=prefs.schedule===true;
+if(['money','win','review'].includes(prefs.metric))calendarMetric=prefs.metric;
 let compactSummary=typeof prefs.compact==='boolean'?prefs.compact:null;
 const isCompact=()=>compactSummary??(scheduleOpen||window.matchMedia('(max-width:540px) and (max-height:730px)').matches);
 let example=false,hidden=!!prefs.hide,loaded=false,busy=false,dirty=false,
@@ -71,7 +72,7 @@ async function undoAction(){
   render();toast('Изменение отменено');
 }
 function saveView(){
-  client.savePrefs({demo:example,hide:hidden,weekly,yearly,light:lightTheme,schedule:scheduleOpen,compact:compactSummary});
+  client.savePrefs({demo:example,hide:hidden,weekly,yearly,light:lightTheme,schedule:scheduleOpen,compact:compactSummary,metric:calendarMetric});
 }
 function syncControls(){
   client.sync(sheet.open || page!=='calendar',dirty||busy);
@@ -144,21 +145,21 @@ function calendar(list,st){
     if(t.type==='event')info.event=true;else info.count++;
   }
   const topDay=Math.max(1,...Array.from(st.days.values(),v=>Math.abs(v)));
-  const planned=Ledger.sessions(plansInView(),list);
+  const planned=Ledger.sessions(plansInView(),list),activity=Reflections.calendar(list);
   const cells=dates.map(day=>{
-    const session=planned.get(day);
+    const session=planned.get(day),cell=activity.get(day);
     const {count,event}=map.get(day)||{};
     const v=st.days.get(day)||0,other=!weekly&&monthOf(day)!==month,
       active=selected?selected===day:day===(example?demo.month+'-'+pad(grid(demo.month).len):today());
-    const label=dateText(day,{day:'numeric',month:'long',year:'numeric'})+(count?', '+tradeCount(count)+', '+cash(v):'')+(event?', есть событие':'')+(session?', есть план дня':'');
-    return `<button class="day ${other?'outside':count?cls(v):''} ${active?'selected':''}" style="--intensity:${hidden?16:10+Math.round(17*Math.abs(v)/topDay)}%" data-go="day:${day}" aria-label="${label}" ${day===today()?'aria-current="date"':''}>
+    const label=dateText(day,{day:'numeric',month:'long',year:'numeric'})+(count?', '+tradeCount(count)+', '+metricLabel(cell,v):'')+(event?', есть событие':'')+(session?', есть план дня':'');
+    return `<button class="day ${other?'outside':metricColor(cell,v)} ${active?'selected':''}" style="--intensity:${metricIntensity(cell,v,topDay)}%" data-go="day:${day}" aria-label="${label}" ${day===today()?'aria-current="date"':''}>
       <span class="number">${+day.slice(-2)}</span>${session?`<i class="plan-dot ${session.reached?'limit':''}"></i>`:''}${event?'<i class="eventdot"></i>':''}
-      ${count?`<span class="dval"><span>${cash(v,'cell')}</span><span>${cash(v,'tiny')}</span></span><span class="count">${tradeCount(count)}</span>`:''}</button>`;
+      ${count?`${calendarDisplay(cell,cash(v,'cell'),cash(v,'tiny'))}<span class="count">${tradeCount(count)}</span>`:''}</button>`;
   }).join('');
   return `<section class="panel calendar ${weekly?'weekly':''}">${monthBar()}
     <div class="week">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>'<span>'+d+'</span>').join('')}</div>
     <div class="grid ${dates.length===42?'six-weeks':''}" style="--rows:${dates.length/7}">${cells}</div>
-    <div class="legend"><span><i></i>Прибыль</span><span><i></i>Убыток</span><span><i class="eventdot"></i>Событие</span>${planned.size?'<button class="plan-key" data-go="plans"><i></i>Планы</button>':''}</div>
+    ${metricBar(planned.size)}
     ${weekly?weeklyAgenda(dates,list,st):''}</section>`;
 }
 function weeklyAgenda(dates,list,st){
@@ -206,7 +207,7 @@ function summary(trades,st){
   if(!example&&!data.entries.length&&!data.plans.length&&!data.positions.length&&!data.flows.length&&!blocked)return `<section class="panel summary starter">
     <div class="start-caption"><span class="kicker">Личный журнал · ${esc(data.currency)}</span>
       <h2>Первая запись</h2><p>Добавьте сделку или составьте план на день.</p></div>
-    <img src="./avatar.jpg?v=6.0.0" width="104" height="104" alt="">
+    <img src="./avatar.jpg?v=7.0.0" width="104" height="104" alt="">
     <div class="start-choices"><button class="primary" data-go="quick">${icon('plus',18)}Добавить</button>
       <button class="light" data-go="demo">${icon('demo',17)}Посмотреть демо</button></div>
     </section>`;
@@ -236,13 +237,16 @@ function latest(trades,list){
 }
 function journal(){
   const filters=[['all','Все'],['trade','Сделки'],['event','События'],['plan','Планы'],['win','Прибыль'],['loss','Убыток'],['long','Лонг'],['short','Шорт']];
-  return `<section class="panel journal">${bookBar()}<div class="filters"><label class="search">${icon('search',18)}<input id="search" autocomplete="off" placeholder="Инструмент, дата, заметка…" type="search" aria-label="Поиск по записям" value="${esc(query)}"></label>
+  return `<section class="panel journal">${bookBar()}<div class="filters"><div class="review-search"><label class="search">${icon('search',18)}<input id="search" autocomplete="off" placeholder="Поиск в журнале" type="search" aria-label="Поиск по записям" value="${esc(query)}"></label>
+  <button class="iconbtn star-toggle" aria-label="Избранные сделки" aria-pressed="${subset?.kind==='status'&&subset.value==='favorite'}" data-go="favorites">${icon('star',19)}</button>
+  <button class="iconbtn match-filter" data-go="reviewFilters" aria-label="Фильтр разбора" aria-pressed="${isReviewFilter()}">${icon('sliders',20)}</button></div>
   <div class="chips">${filters.map(([k,l])=>`<button data-go="filter:${k}" class="${filter===k?'on':''}">${l}</button>`).join('')}</div></div>
   ${subset?`<button class="subset-tag" data-go="subsetOff">${esc(subset.label)}${icon('close',16)}</button>`:''}
   <div id="records">${records()}</div></section>`;
 }
 function analysis(trades,st){
   const nav=`<section class="panel analytics">${monthBar()}${analysisTabs()}`;
+  if(analysisPage==='reviews')return nav+'</section>'+reviewStats(trades);
   if(analysisPage==='time')return nav+'</section>'+timeHeatmap(trades)+comparePerformance(trades,'week');
   if(analysisPage==='plan')return nav+'</section>'+(disciplineReport(trades)||
     `<section class="panel discipline">${empty('Планов пока нет','Запишите задачи и лимиты на день, чтобы отслеживать выполнение.',example?'Мой календарь':'Создать план',example?'mine':'editPlan:'+focusDate())}</section>`);
@@ -335,6 +339,7 @@ function daySheet(day){
     <div class="day-step">${action('day:'+Model.addDays(day,-1),'prev','Предыдущий день')}
       <b>${day.split('-').reverse().join('.')}</b>${action('day:'+Model.addDays(day,1),'next','Следующий день')}</div>
     ${trades.length?`<div class="daily daily-report"><span>${tradeCount(st.n)}</span><b class="${cls(st.pnl)}">${cash(st.pnl,'full')}</b>${action('report:'+day,'share','Итоги дня','report-icon',18)}</div>`:''}
+    ${dayReviewButton(trades,day)}
     ${dayPlanPanel(day)}
     ${events.length?`<h3>События</h3>${events.map(t=>row(t,false)).join('')}`:''}
     ${trades.length?`<h3>Сделки</h3>${trades.map(t=>row(t,false)).join('')}`:''}
@@ -344,7 +349,7 @@ function daySheet(day){
 function detail(id){
   const t=item(id);if(!t)return;
   const is=t.type==='trade';
-  modal(is?'Сделка':'Событие',`<div class="detail">${coin(t)}<h2>${esc(is?t.symbol:t.title)}</h2></div>
+  modal(is?'Сделка':'Событие',`<div class="detail">${coin(t)}<h2>${esc(is?t.symbol:t.title)}</h2>${is?starToggle(t):''}</div>
   <div class="pair"><span>Дата и время</span><b>${t.date.split('-').reverse().join('.')} · ${t.time}</b></div>
   ${is?`<div class="pair"><span>Направление</span><b>${direction(t)}</b></div>
   ${t.strategy?`<div class="pair"><span>Стратегия</span><b>${esc(t.strategy)}</b></div>`:''}
@@ -357,6 +362,7 @@ function detail(id){
   <div class="pair"><span>Комиссия за выход</span><b>${cash(t.fee-t.entryFee,'plain')}</b></div>`:`<div class="pair"><span>Комиссия</span><b>${cash(t.fee,'plain')}</b></div>`}
   <div class="pair"><span>Чистый результат</span><b class="${cls(net(t))}">${cash(net(t),'full')}</b></div>`:
   eventDetails(t)}
+  ${is?reviewSummary(t):''}
   ${t.note?`<p class="note">${esc(t.note)}</p>`:''}
   ${example?'<p class="hint">Пример записи. В личном журнале можно редактировать и удалять записи.</p><button class="primary full" data-go="mine">Открыть мой журнал</button>':
   `${!is?`<button class="light full" data-go="ics:${id}">${icon('calendar')}Сохранить в календарь (.ics)</button>${t.series?`<button class="light full" data-go="series:${id}">${icon('recurrence',18)}Управлять серией</button>`:''}`:''}
@@ -441,6 +447,7 @@ function form(type,day,id,template=null){
         record.prices={entry:data.entry.trim(),exit:data.exit.trim(),quantity:data.quantity.trim()};
       }
       if(!data.symbol.trim())return showError('Введите инструмент.');
+      if(t)Object.assign(record,Reflections.clean(t));
       if(data.strategy?.trim())record.strategy=data.strategy.trim();
       if(t?.opened){
         if(t.opened>record.date+'T'+record.time)return showError('Закрытие не может быть раньше открытия.');
@@ -483,7 +490,7 @@ function settings(){
     <p class="hint">${locked?'Для смены валюты создайте новый счёт. ':''}Доходность в процентах доступна при положительном стартовом балансе и отсутствии пополнений и выводов за период.</p>
     <button type="submit" class="primary full">Сохранить настройки</button></form>
     <h3>Личные данные</h3>
-    <p class="hint">Записи хранятся только ${client.device?'в Telegram на этом устройстве':client.launched?'в локальном хранилище этого клиента Telegram':'в этом браузере или установленном веб-приложении'}. Перед очисткой данных, удалением приложения или сменой устройства сохраните копию. В JSON входят все личные счета. В CSV входят сделки выбранного личного счёта.</p>
+    <p class="hint">Записи хранятся только ${client.device?'в Telegram на этом устройстве':client.launched?'в локальном хранилище этого клиента Telegram':'в этом браузере или установленном веб-приложении'}. Перед очисткой данных, удалением приложения или сменой устройства сохраните копию. В JSON входят все личные счета. В CSV входят сделки выбранного личного счёта. Оба файла содержат суммы, заметки и разборы. Для выгрузки без заметок и разборов выберите CSV в журнале.</p>
     <div class="actions"><button data-go="backup">${icon('export')}Сохранить все счета (.json)</button>
     <button data-go="restore">${icon('file')}Загрузить копию</button>
     ${client.launched?'<button data-go="paste">Восстановить из текста</button>':''}
@@ -491,7 +498,7 @@ function settings(){
     <button data-go="csv">${icon('book')}Выгрузить сделки (.csv)</button></div>
     ${client.can('8.0')?`<h3>Telegram</h3><div class="actions"><button data-go="fullscreen">${icon('calendar')}${client.fullscreen()?'Выйти из полноэкранного режима':'На весь экран'}</button></div>`:''}
     ${!client.launched?'<h3>На iPhone</h3><p class="hint">В Safari выберите «Поделиться» → «На экран Домой». Установите приложение перед вводом данных или перенесите их через копию.</p>':''}
-    <small>TradeDay · 6.0${client.launched?' · Telegram':''}</small>`);
+    <small>TradeDay · 7.0${client.launched?' · Telegram':''}</small>`);
   $('#prefs').onsubmit=async e=>{
     e.preventDefault();const f=e.target.elements,capital=cents(f.capital.value||'0');
     if(!Number.isFinite(capital))return showError('Укажите положительную сумму с точностью до сотых или оставьте поле пустым.');
@@ -624,6 +631,22 @@ document.addEventListener('click',async e=>{
         await persist({...own,entries:own.entries.filter(t=>t.id!==id)});
         closeSheet();render();toast('Запись удалена',before);
       }break;
+      case 'metric':calendarMetric=id;saveView();render();break;
+      case 'reviewGroup':reviewGroup=id;render();break;
+      case 'reflect':reviewEditor(id);break;
+      case 'star':await toggleFavorite(id);break;
+      case 'clearReview':await clearReview(id);break;
+      case 'reviewBatch':reviewQueue(id,ix);break;
+      case 'reviewFilters':reviewFilters();break;
+      case 'reviewList':filterReviews(id,ix,true);break;
+      case 'reviewSet':filterReviews(id,ix);break;
+      case 'clearSelection':closeSheet();subset=null;historyLimit=60;render();break;
+      case 'favorites':
+        if(subset?.kind==='status'&&subset.value==='favorite'){subset=null;historyLimit=60;render()}
+        else filterReviews('status','favorite');
+        break;
+      case 'downloadMatches':exportMatching();break;
+      case 'recentTrade':if(!example&&item(id)?.type==='trade')form('trade',ix,null,item(id));break;
       case 'history':if(id==='range')chooseRange();else{bookScope=id;historyLimit=60;render(true)}break;
       case 'moreHistory':historyLimit+=60;$('#records').innerHTML=records();break;
       case 'analysisPage':analysisPage=id;render(true);break;

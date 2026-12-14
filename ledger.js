@@ -171,8 +171,16 @@ const Ledger = ((M)=>{
         earlier.push({id:'hist_'+i+'_'+j,symbol:['BTC/USDT','ETH/USDT','SOL/USDT'][j%3],date:ym+'-'+M.pad(j+2),time:'10:40',side:j%3?'long':'short',type:'trade',gross:100*value+125,fee:125,note:'',strategy:['Пробой','Откат','По тренду'][j%3]});
       }
     }
+    const sampleReview=i=>{
+      if(i%4===0||i%9===0)return {};
+      const grade=['kept','partial','kept','outside','kept','kept','partial'][i%7];
+      const mood=['calm','unsure','excited','calm','confident','rushed','fear'][i%7];
+      const errors=grade==='kept'?[]:i%3===0?['lateIn','earlyOut']:i%3===1?['earlyIn']:['volume'];
+      const lesson=grade==='kept'?'Сверил условия перед входом.':'Перед входом ещё раз сверить запись с планом дня.';
+      return {reflection:{grade,mood,errors,lesson},...(i%5===0?{favorite:true}:{})};
+    };
     return {...defaultAccount('demo','Демо'),...db,
-      entries:db.entries.map((t,i)=>t.type==='trade'?{...t,strategy:['Пробой','По тренду','Откат','Пробой','Диапазон'][i%5]}:t).concat(earlier),
+      entries:db.entries.map((t,i)=>t.type==='trade'?{...t,...sampleReview(i),strategy:['Пробой','По тренду','Откат','Пробой','Диапазон'][i%5]}:t).concat(earlier),
       plans:[2,7,14,16,21,24,28,M.grid(month).len].map((day,i)=>({
         date:month+'-'+M.pad(day),focus:['Разобрать сделки по BTC и ETH','Проверить уровни на графике','Следить за исполнением плана'][i%3],
         maxLoss:15000,maxTrades:i===7?4:3,

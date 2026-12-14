@@ -55,7 +55,7 @@ const Planner=(M=>{
     const terms=normalize(text).trim().split(/\s+/).filter(Boolean);
     return t=>{
       if(!terms.length)return true;
-      const extra=t.type==='trade'?[t.symbol,t.strategy,t.side,t.side==='long'?'лонг':'шорт','сделка',t.opened]:
+      const extra=t.type==='trade'?[t.symbol,t.strategy,t.side,t.side==='long'?'лонг':'шорт','сделка',t.opened,...M.review.describe(t)]:
         t.type==='event'?[t.title,'событие',t.important?'важное':'']:
         ['план',t.focus,t.review,({followed:'по плану',mixed:'с отклонениями',missed:'вне плана'})[t.grade],...t.tasks.map(x=>x.label)];
       const body=normalize([t.date,t.date.split('-').reverse().join('.'),t.time,t.note,...extra].join(' '));

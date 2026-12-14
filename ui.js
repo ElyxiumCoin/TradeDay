@@ -1,5 +1,8 @@
 'use strict';
 const glyphs={
+ star:'<path d="m12 2.6 2.9 6 6.6.9-4.8 4.7 1.2 6.5-5.9-3.1-5.9 3.1 1.2-6.5-4.8-4.7 6.6-.9z"/>',
+ review:'<circle cx="10.6" cy="10.6" r="7.8"/><path d="m7.2 10.5 2.4 2.4L14 8.5m2.3 7.8 5 5"/>',
+ sliders:'<circle cx="15" cy="7" r="2.7"/><circle cx="9" cy="17" r="2.7"/><path d="M3 7h9m6 0h3M3 17h3m6 0h9"/>',
  list:'<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1" stroke-width="2.3"/>',
  recurrence:'<path d="m15 2 4 4-4 4M19 6H8a5 5 0 0 0-5 5m6 11-4-4 4-4M5 18h11a5 5 0 0 0 5-5"/>',
  share:'<path d="M12 15V2m-5 5 5-5 5 5M6 10H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1"/>',
@@ -72,7 +75,7 @@ function coin(t){
 }
 function row(t,showDate=true){
   const is=t.type==='trade', v=is?Model.net(t):0;
-  return `<button class="entry" data-go="item:${t.id}">${coin(t)}<span class="entrycopy"><strong>${esc(is?t.symbol:t.title)}</strong><small>${is?direction(t):t.important?'Важное событие':'Событие'}<i>·</i>${showDate?dateText(t.date)+', ':''}${t.time}${is&&t.strategy&&!showDate?'<i>·</i>'+esc(t.strategy):''}</small></span>
+  return `<button class="entry" data-go="item:${t.id}">${coin(t)}<span class="entrycopy"><strong>${tradeMarker(t)}${esc(is?t.symbol:t.title)}</strong><small>${is?direction(t):t.important?'Важное событие':'Событие'}<i>·</i>${showDate?dateText(t.date)+', ':''}${t.time}${is&&t.strategy&&!showDate?'<i>·</i>'+esc(t.strategy):''}</small></span>
     ${is?`<b class="${cls(v)}">${cash(v)}</b>`:icon('next',18)}</button>`;
 }
 function chart(trades,st,large=false){

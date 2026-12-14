@@ -241,15 +241,18 @@ function yearCalendar(list){
   const months=Ledger.yearRows(list.filter(e=>e.type==='trade'),month.slice(0,4));
   const events=new Set(list.filter(e=>e.type==='event').map(e=>monthOf(e.date)));
   const peak=Math.max(...months.map(x=>Math.abs(x.stats.pnl)),1);
+  const activity=Reflections.calendar(list,true);
   const cards=months.map(({key,stats:s})=>{
-    const opacity=hidden ? .5 : Math.abs(s.pnl)/peak;
-    return `<button class="year-month ${s.n?cls(s.pnl):''} ${key===month?'viewing':''}" data-go="drill:${key}" style="--power:${(.08+opacity*.17).toFixed(3)}">
+    const cell=activity.get(key);
+    const opacity=calendarMetric==='win'&&cell?cell.won/cell.n:calendarMetric==='review'&&cell?cell.done/cell.n:hidden ? .5:Math.abs(s.pnl)/peak;
+    const value=!cell?'—':calendarMetric==='win'?Math.round(100*opacity)+'%':calendarMetric==='review'?Reflections.progressLabel(cell,999):cash(s.pnl,'cell');
+    return `<button class="year-month ${metricColor(cell,s.pnl)} ${key===month?'viewing':''}" data-go="drill:${key}" ${cell?`aria-label="${cap(dateText(key+'-01',{month:'long'}))}, ${tradeCount(s.n)}, ${metricLabel(cell,s.pnl)}"`:''} style="--power:${(.08+opacity*.17).toFixed(3)};--intensity:${metricIntensity(cell,s.pnl,peak)}%">
       <span>${cap(dateText(key+'-01',{month:'long'}))}${events.has(key)?'<i class="eventdot"></i>':''}</span>
-      <strong>${s.n?cash(s.pnl,'cell'):'—'}</strong><small>${tradeCount(s.n)}</small>
-      ${s.n&&!hidden?`<span class="bar"><i style="width:${opacity*100}%"></i></span>`:''}</button>`;
+      <strong>${value}</strong><small>${tradeCount(s.n)}</small>
+      ${s.n&&(!hidden||calendarMetric!=='money')?`<span class="bar"><i style="width:${opacity*100}%"></i></span>`:''}</button>`;
   }).join('');
   return `<section class="panel calendar annual">${monthBar()}<div class="year-grid">${cards}</div>
-    <div class="legend"><span><i></i>Прибыль</span><span><i></i>Убыток</span><span><i class="eventdot"></i>Событие</span></div></section>`;
+    ${metricBar(false)}</section>`;
 }
 function extras(list){
   if(scheduleOpen)return `<div class="extra-panels schedule-positions">${positionsList(true)}</div>`;
@@ -287,6 +290,7 @@ function comparePerformance(trades,section){
 function journalSubset(t){
   if(!subset)return true;
   if(t.type!=='trade')return false;
+  if(isReviewFilter())return Reflections.match(t,subset.kind,subset.value);
   if(subset.kind==='slot')return Planner.matchesSlot(t,subset.value);
   if(subset.kind==='weekday')return (local(t.date).getDay()+6)%7===Number(subset.value);
   return (t[subset.kind]||'')===subset.value;

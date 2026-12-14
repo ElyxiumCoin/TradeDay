@@ -7,6 +7,8 @@ const TradeCSV = ((M,L)=>{
     fee:['комиссия','fee','commission'],net:['итог','net','net pnl','net_pnl'],
     currency:['валюта','currency'],note:['заметка','note','notes'],strategy:['стратегия','strategy'],
     entry:['цена входа','entry','entry price','entry_price'],exit:['цена выхода','exit','exit price','exit_price'],
+    favorite:['избранное','favorite'],grade:['план сделки','trade_grade'],mood:['эмоция','mood'],
+    errors:['ошибки','mistakes'],lesson:['вывод','lesson'],
     quantity:['количество','quantity','qty'],opened:['открытие','opened'],
     entryFee:['комиссия за вход','entry_fee'],exitFee:['комиссия за выход','exit_fee']
   };
@@ -71,6 +73,7 @@ const TradeCSV = ((M,L)=>{
     const direction=['лонг','long'].includes(side)?'long':['шорт','short'].includes(side)?'short':null;
     if(!direction)fail('Направление должно быть «Лонг» или «Шорт».');
     const t={type:'trade',date,time,symbol,side:direction,note:plain('note')};
+    Object.assign(t,M.review.fromCSV(val('favorite'),val('grade'),val('mood'),val('errors'),plain('lesson')));
     const strategy=plain('strategy').trim();
     if(strategy.length>40||t.note.length>2000)fail('Стратегия или заметка слишком длинная.');
     if(strategy)t.strategy=strategy;
